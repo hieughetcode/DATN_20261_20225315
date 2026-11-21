@@ -1,0 +1,15 @@
+# Vivado: chỉ giữ code trong hw/, project tạo lại được
+vivado/
+*.jou
+*.log
+*.str
+.Xil/
+
+# Phần mềm: file sinh ra khi build
+*.o
+*.elf
+*.bin
+*.map
+
+# Tài liệu tham khảo có bản quyền
+ref/papers/
