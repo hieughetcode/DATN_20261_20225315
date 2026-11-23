@@ -1,5 +1,29 @@
 # Setup – nguồn mã và cấu hình project
 
+## Lệnh hay dùng (copy, không cần nhớ)
+Trước khi gõ: bộ gõ để **E** (tiếng Anh); terminal VS Code mở bằng `` Ctrl + ` ``; luôn đứng ở `F:\DATN` (gõ `cd F:\DATN`).
+
+| Muốn                      | Lệnh                                                                              |
+| ------------------------- | --------------------------------------------------------------------------------- |
+| Dịch file .S/.c ra mã máy | `riscv-none-elf-gcc -march=rv32imc_zicsr -mabi=ilp32 -c sw/TEN.S -o sw/TEN.o`     |
+| Xem mã máy (hex + lệnh)   | `riscv-none-elf-objdump -d sw/TEN.o`                                              |
+| Dịch C ra assembly để đọc | `riscv-none-elf-gcc -march=rv32imc_zicsr -mabi=ilp32 -O2 -S sw/TEN.c -o sw/TEN.s` |
+| Xem kích thước code       | `riscv-none-elf-size sw/TEN.o`                                                    |
+| Xem file trong thư mục    | `ls sw`                                                                           |
+
+Đọc output objdump: `địa chỉ:  mã_hex  lệnh`. `li` = addi (lệnh giả); `.insn 4, 0x…` = lệnh lạ objdump không biết tên.
+
+Viết lệnh tự chế bằng `.insn` (thứ tự khác assembly thường!):
+```
+.insn i  OPCODE, FUNCT3, rd, rs1, IMM      # I-type
+.insn r  OPCODE, FUNCT3, FUNCT7, rd, rs1, rs2   # R-type
+```
+Vd: `addi x5, x0, 42` = `.insn i 0x13, 0, x5, x0, 42`; lệnh Ascon = `.insn i 0x0B, 3, x0, x0, IMM`.
+
+Lỗi hay gặp:
+- `No such file` → đang đứng sai thư mục (`cd F:\DATN`) hoặc sai tên file (`ls sw`).
+- Ký tự lạ `₫`, chữ bị trùng → bộ gõ đang ở **V**, chuyển sang **E**.
+
 ## Nguồn mã
 
 ### CV32E40P (lõi gốc – KHÔNG sửa trực tiếp)

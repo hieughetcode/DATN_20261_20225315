@@ -453,15 +453,111 @@
             addi sp, sp, 4
             jr ra
 
-
-
   - 6.4 Machine Language
-- Khung bit I-type: …
+    - Mã hợp ngữ thì thuận tiện với chúng ta nhưng mạch số thì chỉ hiểu 1 và 0. Một chương trình hợp ngữ cần dịch sang mã máy. Mặc dù một số lệnh không yêu cầu 32 bit mã hóa nhưng các lệnh tùy ý thì sẽ phức tạp. Sự đơn giản sẽ đưa tới một format nhưng quá hà khắc. Tuy nhiên, vấn đề này đưa ta tới một nguyên tắc cuối cùng:
+      - Design Principle 4: Good design demands good compromises
+    - RISC-V đưa ra 4 loại lệnh: R-type, I-type, S/B type và U/J type.
+    - 6.4.1 R-type
+      - Là lệnh gồm 3 toán tử thanh ghi
+          | funct7    | rs2     | rs1     | funct3   | rd      | op        |
+          | --------- | ------- | ------- | -------- | ------- | --------- |
+          | 31     25 | 24   20 | 19   15 | 14    12 | 11    7 | 6       0 |
+
+      - Ví dụ:
+        add s2, s3, s4
+        add x18, x19, x20 
+        | funct7 | rs2 | rs1 | funct3 | rd  | op  |
+        | ------ | --- | --- | ------ | --- | --- |
+        | 0      | 20  | 19  | 0      | 18  | 51  |
+        0x01498933
+
+        sub t0, t1, t2
+        sub x5, x6, x7
+        | funct7 | rs2 | rs1 | funct3 | rd  | op  |
+        | ------ | --- | --- | ------ | --- | --- |
+        | 32     | 7   | 6   | 0      | 5   | 51  |
+        0x407302B3
+
+      - Note: funct7 + funct3 + op = bit điều khiển -> để máy nhận biết sẽ làm gì
+      - Note: Mọi lệnh loại R thì chung op nhưng sẽ khác funct7 và funct3
+    - 6.4.2 I-Type
+      - I/type: là lệnh sử dụng hai toán tử Register và một toán tử hằng. Các lệnh loại I gồm addi, andi, ori, xori, loads (lw, lh, lb, lhu và lbu), and register jumps (jalr)
+      - Khung bit I-type:
+          | imm       | rs1     | funct3 | rd      | op     |
+          | --------- | ------- | ------ | ------- | ------ |
+          | 31     20 | 19   15 | 14  12 | 11    7 | 6    0 |
+      
+      - Ví dụ:
+        addi s0, s1, 12
+        addi x8, x9, 12
+          | imm | rs1 | funct3 | rd  | op  |
+          | --- | --- | ------ | --- | --- |
+          | 12  | 9   | 0      | 8   | 19  |
+
+        lw t2, -6(s3)
+        lw x7, -6(x19)
+          | imm | rs1 | funct3 | rd  | op  |
+          | --- | --- | ------ | --- | --- |
+          | -6  | 19  | 2      | 7   | 3   |
+      
+  
+    - 6.4.3 S/B-Type
+      - Giống loại I, S/B sử dụng 2 toán tử thanh ghi và một toán tử hằng. Tuy nhiên, cả 2 toán tử thanh ghi là nguồn trong khi với I thì chỉ có 1.
+      - Với loại S-type:
+          | imm       | rs2     | rs1    | funct3   | imm     | op      |
+          | --------- | ------- | ------ | -------- | ------- | ------- |
+          | 31     25 | 24   20 | 19  15 | 14    12 | 11    7 | 6     0 |
+      - Với loại B-type:
+          | imm       | rs2     | rs1    | funct3   | imm     | op      |
+          | --------- | ------- | ------ | -------- | ------- | ------- |
+          | 31     25 | 24   20 | 19  15 | 14    12 | 11    7 | 6     0 |
+      - Note: Loại B-type cần biết địa chỉ của Label để tính xem đã nhảy bao nhiêu bytes
+      - Note: Loạii S-type với offset cần biểu diễn dạng 12 bit
+      - Ví dụ:
+          sw t2, -6(s3)
+          sw x7, -6(x19)
+          offset: -6 biểu diễn 12 bit -> 1111 1111 1010
+          
+          | imm      | rs2 | rs1 | funct3 | imm   | op  |
+          | -------- | --- | --- | ------ | ----- | --- |
+          | 1111 111 | 7   | 19  | 2      | 11010 | 35  |
+
+          #Address #RISC-V Assembly
+          0x70     beq s0, t5, L1
+          ...
+          ...
+          0x80  L1: addi s1, s1, -15
+
+          Imm: 0x80 - 0x70 = 0x10 = 16 mở rộng 12 bit -> 0000 0001 0000
+          | imm      | rs2 | rs1 | funct3 | imm   | op  |
+          | -------- | --- | --- | ------ | ----- | --- |
+          | 0000 000 | 30  | 8   | 0      | 10000 | 99  |
+    - 6.4.4 U/J-Type
+      - Upper immediate/jump instruction có một toán tử register đến và 20 bit hằng. Như các format thì U/J có 7-bit opcode
+  
+      | imm                  | rd       | op       |
+      | -------------------- | -------- | -------- |
+      | 31                12 | 11     7 | 6      0 |
+      
+      - Ví dụ:
+        lui s5, 0x8CDEF
+        | imm     | rd  | op  |
+        | ------- | --- | --- |
+        | 0x8CDEF | 21  | 55  |
+        -> 1000 1100 1101 1110 1111 1010 1011 0111 -> 0x8CDEFAB7 
+
+      - Ví dụ cho lệnh jal
+      - Note: Lấy địa chỉ label - Địa chỉ lệnh jal = imm rồi mã thành 12 bit
+    - 6.4.5 Immediate Encoding
+      - 
+    - 6.4.6 Addressing Model
+
+
 - Bài tập mã hoá tay:
   | Lệnh                           | imm | rs1 | funct3 | rd  | opcode | Hex tính tay | Hex objdump |
   | ------------------------------ | --- | --- | ------ | --- | ------ | ------------ | ----------- |
-  | addi x5, x0, 42                |     |     |        |     |        |              |             |
-  | .insn i 0x0B, 3, x0, x0, 0x0F0 |     |     |        |     |        |              |             |
+  | addi x5, x0, 42                | 42  | 0   | 0      | 5   | 19     | 0x2A00293    | 0x2a00293   |
+  | .insn i 0x0B, 3, x0, x0, 0x0F0 | 240 | 0   | 3      | 0   | 11     | 0xF00300B    | 0x0F00300B  |
 - Chưa hiểu: …
 
 ## Chương 7 – Pipeline, hazard (7.5)

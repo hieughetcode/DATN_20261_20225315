@@ -59,7 +59,7 @@
 ## 7. Bản đồ ghi chép (mở file khi cần, không đọc hết)
 | Khi hỏi về… | Mở file |
 |---|---|
-| nguồn mã, tag, lệnh Tcl dựng project | notes/setup.md |
+| lệnh terminal hay dùng, nguồn mã, lệnh Tcl | notes/setup.md |
 | lỗi Vivado/GCC đã gặp | notes/errors.md |
 | số liệu LUT/FF/WNS, số chu kỳ | notes/measurements.md |
 | thuật ngữ đã học | notes/glossary.md |
