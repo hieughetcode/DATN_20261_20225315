@@ -4,15 +4,15 @@ Nov 21, 2026 · @Hiếu
 
 ## Tổng quan
 
-Còn 41 ngày (21/11 – 31/12/2026), tức khoảng 6 tuần, để làm phần việc mà phiếu giao nhiệm vụ chia cho 17 tuần. Theo phiếu, hôm nay là tuần 9; Nội dung 1–2 (tìm hiểu) lẽ ra đã xong, Nội dung 3–5 (thiết kế, hiện thực, đánh giá) còn nguyên. Hạn chính thức là 12/1/2027, nên mốc 31/12 của bạn để lại 12 ngày dự phòng.
+Còn 41 ngày (21/11 – 31/12/2026), tức khoảng 6 tuần, để làm phần việc mà phiếu giao nhiệm vụ chia cho 17 tuần. Theo phiếu, hôm nay là tuần 9; Nội dung 1–2 (tìm hiểu) lẽ ra đã xong, Nội dung 3–5 (thiết kế, hiện thực, đánh giá) còn nguyên. Ngày 27/12 thầy duyệt bảo vệ: cần demo chạy trên board, thiết kế, số liệu đầy đủ (gồm phần mở rộng) và báo cáo nháp. Quyển báo cáo viết từ 1/1 đến 12/1/2027.
 
 Mục tiêu số một là tái hiện đúng kỹ thuật của bài (1) Steinegger & Primas: một lệnh Ascon-p gắn thẳng vào register file của CV32E40P. Tự mở rộng lệnh chỉ làm sau khi qua mốc MVP. Roadmap vì thế chia đích thành hai mức. Quy định của thầy: mọi mã thêm vào (C, assembly, RTL) phải tự viết; mã của bài (1) và ascon-c chỉ để tham khảo. Lõi CV32E40P được dùng nguyên, nhưng phải hiểu.
 
 | Mức | Sản phẩm phải có | Hạn |
 | --- | --- | --- |
-| MVP: tái hiện (bắt buộc) | Lệnh Ascon-p của bài (1) chạy trên CV32E40P; Ascon-AEAD128 đúng test vector trên PYNQ-Z2; bảng so sánh PA0 (phần mềm thuần) với PA1 (tái hiện) và đối chiếu số liệu bài (1), (2); nháp báo cáo Ch.1–3 | 20/12 |
-| Tự mở rộng (nếu còn thời gian) | Một hướng E1/E2/E3 trong mục Kiến trúc, có số đo so với bản tái hiện | 27/12 |
-| Nộp | Báo cáo đủ 5 chương, mã nguồn, slide nếu kịp | 31/12 |
+| MVP: tái hiện (bắt buộc) | Lệnh Ascon-p của bài (1) chạy trên CV32E40P; Ascon-AEAD128 đúng test vector trên PYNQ-Z2; bảng so sánh PA0 (phần mềm thuần) với PA1 (tái hiện) và đối chiếu số liệu bài (1), (2); nháp báo cáo Ch.1–3 | 21/12 |
+| Tự mở rộng (bắt buộc) | Bậc 1: một hướng E1/E2/E3 trong mục Kiến trúc, tự đánh giá, có số đo so với bản tái hiện. Bậc 2 (nếu xong bậc 1): hướng tự nghĩ, so sánh với bài báo | 27/12 |
+| Nộp | 27/12: thầy duyệt bảo vệ (demo trên board, thiết kế, số liệu đầy đủ, báo cáo nháp). Quyển báo cáo đủ 5 chương, mã nguồn, slide: 1/1 – 12/1/2027 | 27/12 |
 
 Cường độ cần thiết khoảng 25–30 giờ/tuần, cao hơn mức 12 tiết/tuần trong phiếu vì phải bù phần đã trôi qua. Báo cáo được viết song song từ tuần 1, không dồn vào cuối.
 
@@ -85,7 +85,7 @@ File dự kiến phải sửa (đối chiếu lại với commit của `hw_core`
 
 Bài (2) đại diện trường phái ngược lại: lệnh stateless, state nằm trong thanh ghi đa dụng do compiler quản lý. Hai lệnh sigma (nửa cao, nửa thấp của từ 64 bit) làm lớp khuếch tán tuyến tính; S-box vẫn chạy bằng 17 lệnh cơ sở. Bài đo trên lõi Rocket, FPGA Kintex-7, Vivado 2019.1, 50 MHz: thêm khoảng 470 LUT; Ascon-p 6 vòng giảm từ 700 xuống 280 chu kỳ; AEAD 1024 byte giảm từ 228119 xuống 118500 chu kỳ. Mã nguồn: [github.com/scarv/lwise](https://github.com/scarv/lwise). Khác lõi nên chỉ so tỉ lệ speedup và % tài nguyên tăng thêm.
 
-### Hướng tự mở rộng (sau MVP, chọn một)
+### Hướng tự mở rộng (bắt buộc, sau MVP)
 
 | Hướng | Nội dung | Công sức | Vì sao đáng làm |
 | --- | --- | --- | --- |
@@ -93,17 +93,17 @@ Bài (2) đại diện trường phái ngược lại: lệnh stateless, state n
 | E1 – Xử lý hazard bằng phần cứng | Thêm stall tối đa 2 chu kỳ (hoặc forwarding) trước lệnh Ascon-p, bỏ ràng buộc lập trình | \~3–4 ngày | Bài (1) nêu hai cách này nhưng chưa làm; đóng góp vi kiến trúc rõ ràng |
 | E3 – Lệnh sigma của bài (2) trên cùng CV32E40P | So stateless với stateful trên cùng lõi, cùng board | \~4–5 ngày | So sánh công bằng hai trường phái |
 
-Nếu đến 20/12 mới xong MVP thì chọn E2; xong sớm thì chọn E1.
+Mặc định chọn E2 (ít rủi ro, khoảng 2 ngày); nếu MVP xong trước 18/12 thì có thể chọn E1. Phần mở rộng bắt buộc, gồm 2 bậc: bậc 1 là một hướng ở bảng trên, tự đánh giá lại; bậc 2 (nếu xong bậc 1) là hướng tự nghĩ, so sánh với bài báo.
 
-## Lịch 6 tuần và các mốc kiểm tra
+## Lịch theo giai đoạn và các mốc kiểm tra
 
-Mỗi tuần có một mốc đo được bằng mắt (mô phỏng chạy, KAT đúng, có số liệu). Trượt mốc nào thì xử lý ngay theo bảng rủi ro, không để dồn sang tuần sau.
+Mỗi tuần có một mốc đo được bằng mắt (mô phỏng chạy, KAT đúng, có số liệu). Trượt mốc nào thì xử lý ngay theo bảng rủi ro, không để dồn sang tuần sau. Lịch dưới đây đã chỉnh ngày 26/11 theo tốc độ thực tế: khoảng 5 ngày làm việc mỗi tuần, mỗi chủ đề học nền mất khoảng 1 ngày. Mốc 27/12 giữ nguyên, 26/12 là ngày dự phòng.
 
-&#91;embedded content: lịch 6 tuần · 21/11 – 31/12/2026\]
+&#91;embedded content: lịch theo giai đoạn · 21/11/2026 – 12/1/2027\]
 
-M4 (20/12) là mốc MVP: tái hiện xong bài (1) trên board. Trễ M4 thì bỏ phần tự mở rộng và dùng tuần 5 để đo đạc, viết báo cáo.
+M4 (21/12) là mốc MVP: tái hiện xong bài (1) trên board. Trễ M4 thì chọn hướng ít rủi ro nhất (E2) để vẫn có phần mở rộng trước 27/12, vì phần này bắt buộc.
 
-### Tuần 1 (21/11 – 29/11): hiểu bài (1), kiểm tra lõi đang có
+### Giai đoạn 1 (21/11 – 3/12): học nền, hiểu bài (1), dựng RAM và chạy C
 
 Bạn đã chạy được CV32E40P trên PYNQ-Z2 (đọc/ghi giá trị 42, hiển thị ra LED). Giữ lõi này nếu nó qua được bảng kiểm tra dưới đây. Phần thời gian tiết kiệm được ưu tiên cho việc dựng lại bộ nhớ và luồng C; RTL lệnh Ascon-p chỉ bắt đầu sớm nếu còn dư thời gian (không tính vào M1).
 
@@ -128,18 +128,18 @@ Quy tắc tick: chỉ tick một việc khi đã có bằng chứng ghi trong no
 - [ ] Bắt đầu RTL khối 1 vòng Ascon-p và unit testbench (làm thêm nếu dư thời gian, hợp nhất ngay sau buổi đọc SP 800-232; hạn cứng tuần 3, không tính vào M1)
 - [ ] Viết nháp Chương 1
 
-**M1 (29/11):** lõi hiện có đạt bảng kiểm tra, chạy chương trình C cả trong XSim lẫn trên board; có danh sách thay đổi RTL của bài (1).
+**M1 (3/12):** lõi hiện có đạt bảng kiểm tra, chạy chương trình C cả trong XSim lẫn trên board; có danh sách thay đổi RTL của bài (1).
 
-### Tuần 2 (30/11 – 6/12): PA0 và đưa hệ thống lên board
+### Giai đoạn 2 (4/12 – 10/12): PA0 tự viết và đưa hệ thống lên board
 
 - [ ] PA0: `asconaead128` tự viết bằng C (tham khảo ascon-c, thêm ~2–3 ngày), chạy bare-metal, tối thiểu 5 vector KAT, đo `mcycle` với 16/64/256/1024/1536 byte
 - [ ] Từ bản C tự viết, làm thêm biến thể Ascon-128 v1.2; biên dịch với -O3 và -Os, giống mốc so sánh của bài (1)
 - [ ] Thêm VIO (số chu kỳ, cờ pass) vào thiết kế board đang có; chạy PA0 trên PYNQ-Z2
 - [ ] Đọc bài (2), (3), survey; viết Chương 2
 
-**M2 (6/12):** PA0 đúng KAT trên board, có bảng số chu kỳ PA0.
+**M2 (10/12):** PA0 đúng KAT trên board, có bảng số chu kỳ PA0.
 
-### Tuần 3 (7/12 – 13/12): port lệnh Ascon-p của bài (1)
+### Giai đoạn 3 (11/12 – 16/12): tự xây lệnh Ascon-p của bài (1)
 
 - [ ] Hiện thực (hoặc hoàn thiện, nếu đã bắt đầu sớm) khối 1 vòng Ascon-p (hằng số vòng, đảo endian); unit testbench so với kết quả C
 - [ ] Sửa decoder (custom-0, funct3 = 3), register file (mux 10 thanh ghi x12–x17, x28–x31), nối tín hiệu trong id\_stage
@@ -147,32 +147,32 @@ Quy tắc tick: chỉ tick một việc khi đã có bằng chứng ghi trong no
 - [ ] Chạy assembly Ascon-128 v1.2 tự viết (theo cách tổ chức của bài (1)) trong XSim, so số chu kỳ mỗi khối với bài (15 chu kỳ/khối mã hóa)
 - [ ] Viết Chương 3 phần đặc tả PA1
 
-**M3 (13/12):** lệnh Ascon-p đúng trong XSim, số chu kỳ khớp hoặc giải thích được chênh lệch so với bài (1).
+**M3 (16/12):** lệnh Ascon-p đúng trong XSim, số chu kỳ khớp hoặc giải thích được chênh lệch so với bài (1).
 
-### Tuần 4 (14/12 – 20/12): Ascon-AEAD128 bằng lệnh mới, lên board
+### Giai đoạn 4 (17/12 – 21/12): Ascon-AEAD128 bằng lệnh mới, lên board
 
 - [ ] Viết mode Ascon-AEAD128 bằng assembly tự viết (tham khảo cách tổ chức mã của bài (1)): rate 128 bit, p12/p8, IV mới, little-endian
 - [ ] Chạy KAT trong XSim rồi trên board
 - [ ] Đo cycles/byte, LUT/FF, WNS/Fmax cho PA0 và PA1; điền bảng đối chiếu bài (1), (2)
 - [ ] Hoàn thiện nháp Ch.1–3 và gửi thầy xem
 
-**M4 (20/12), MVP:** tái hiện hoàn chỉnh trên board, có số liệu.
+**M4 (21/12), MVP:** tái hiện hoàn chỉnh trên board, có số liệu.
 
-### Tuần 5 (21/12 – 27/12): tự mở rộng và đo toàn bộ
+### Giai đoạn 5 (22/12 – 27/12): mở rộng bậc 1 (mặc định E2) và đo toàn bộ; 26/12 dự phòng
 
 - [ ] Chọn E1, E2 hoặc E3 (mục Kiến trúc); hiện thực, chạy KAT, đo
 - [ ] Đo lại toàn bộ các phương án cùng cấu hình; đọc bài (4), (6), (7) để viết phần thảo luận
 - [ ] Điền đủ bảng số liệu, chụp hình; đóng băng code (nén zip có ghi ngày)
 
-**M5 (27/12):** đủ số liệu, code đã đóng băng.
+**M5 (27/12):** thầy duyệt bảo vệ – demo trên board, thiết kế, số liệu đầy đủ (gồm phần mở rộng), báo cáo nháp; code đã đóng băng.
 
-### Tuần 6 (28/12 – 31/12): hoàn thiện
+### Sau 27/12: viết quyển báo cáo (1/1 – 12/1/2027)
 
 - [ ] Viết Chương 4 (kết quả, thảo luận) và Chương 5
 - [ ] Tóm tắt, mục lục, tài liệu tham khảo; đối chiếu mẫu trình bày của Trường
 - [ ] Đọc soát, gửi thầy; làm slide nếu còn thời gian
 
-**M6 (31/12):** nộp báo cáo.
+**M6 (12/1/2027):** nộp báo cáo.
 
 ## Dùng tài liệu hiện có
 
@@ -236,4 +236,4 @@ Rủi ro lớn nhất là mất nhiều ngày để CV32E40P chạy được tro
 | Nhầm Ascon v1.2 với Ascon-AEAD128 | KAT không khớp dù hoán vị đúng | Ascon-AEAD128 (SP 800-232) dùng little-endian, IV `0x00001000808C0001`, rate 128 bit, p12/p8. Dùng KAT v1.2 để đối chiếu bài (1), KAT `asconaead128` cho đề tài; kiểm tra riêng hoán vị trước |
 | Timing không đạt | WNS âm sau implementation | Giữ 25 MHz; tìm đường găng bằng report_timing, thêm pipeline hoặc giảm số vòng/lệnh nếu cần; ghi nhận đây là kết quả đánh giá trên FPGA |
 | Không xem được kết quả trên board | VIO không hiện, LED không sáng | Kiểm tra jumper JTAG, file `.ltx`, reset; thêm ILA bắt PC và bus dữ liệu |
-| Trễ tiến độ | Chưa qua M2 vào 6/12 | Bỏ phần tự mở rộng, giữ MVP. 12 ngày đến 12/1/2027 chỉ dùng sửa báo cáo |
+| Trễ tiến độ | Chưa qua M2 vào 10/12 | Không được bỏ phần mở rộng (bắt buộc): thu hẹp về E2, ít rủi ro nhất; báo cáo để 1/1 – 12/1 |

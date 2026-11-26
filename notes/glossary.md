@@ -11,8 +11,13 @@
 | Caller-save    | Người gọi tự cất t, a nếu còn cần sau gọi   | DDCA 6.3 |
 | Cắt đoạn bit   | `srli` về cuối → `andi` khuôn               | DDCA 6.3 |
 | Con trỏ        | Tên khác của địa chỉ bộ nhớ                 | DDCA 6.3 |
+| Control unit   | Bộ giải mã: op/funct → tín hiệu điều khiển  | DDCA 7.3 |
+| CPI            | Số chu kỳ trung bình mỗi lệnh               | DDCA 7.2 |
+| Datapath       | Đường dữ liệu: regfile, ALU, bộ nhớ, mux    | DDCA 7.1 |
 | Đệ quy         | Hàm tự gọi chính nó (Ascon không dùng)      | DDCA 6.3 |
 | Địa chỉ byte   | word i ở địa chỉ 4·i                        | DDCA 6.2 |
+| Đường găng     | Đường tín hiệu chậm nhất giữa 2 thanh ghi   | DDCA 7.3 |
+| Fmax           | 1 / độ trễ đường găng                       | DDCA 7.3 |
 | If             | Nhảy QUA thân bằng điều kiện ngược          | DDCA 6.3 |
 | jal / ret      | Gọi hàm (ra = PC+4, nhảy) / về theo ra      | DDCA 6.3 |
 | Leaf / nonleaf | Không gọi / có gọi hàm khác (phải cất ra)   | DDCA 6.3 |
@@ -52,3 +57,4 @@
 ## Bẫy
 - Bit 23–16 = 8 bit → khuôn `0xFF`.
 - Khuôn andi/ori/xori ≤ `0x7FF`.
+- Đường găng (critical path, phần cứng) ≠ đoạn găng (critical section, hệ điều hành).
