@@ -16,6 +16,12 @@
 - Không commit, không push thay tôi.
 - Trả lời bằng tiếng Việt.
 
+## Người học
+
+- Tự chấm 2/5 (SystemVerilog, assembly, C, kiến trúc máy tính); ~5 ngày làm/tuần, 6–8 giờ/ngày; mỗi chủ đề nền ~1 ngày.
+- Hiểu tốt khi có ví dụ số cụ thể, mô hình "tí hon", ví von đời thường. Cần trả lời NGẮN; khi dán đoạn sách thì muốn bản dịch đầy đủ (giữ thuật ngữ tiếng Anh).
+- Có thể xin code kèm giải thích để tự gõ lại (thầy yêu cầu tự viết) → luôn giải thích từng phần, nhắc tự gõ và tự hiểu.
+
 ## Môi trường
 
 - Windows, PowerShell. Vivado 2026.1 (project tại `vivado/datn_soc`, không nằm trong git).
@@ -25,7 +31,8 @@
 
 ## Cuối phiên
 
-- Khi tôi nói "cập nhật CONTEXT", viết lại mục 4, 5, 6, 8 của `CONTEXT.md` theo những gì đã làm trong phiên. Mục 8 giữ 3 phiên gần nhất; phiên cũ chuyển sang `notes/log/`. Giữ CONTEXT.md ≤ 80 dòng.
+- Khi tôi nói "cập nhật CONTEXT", viết lại mục 4, 5, 6, 8 của `CONTEXT.md` theo những gì đã làm trong phiên. Mục 8 giữ 3 phiên gần nhất, mỗi dòng ≤ 1 câu; phiên cũ chuyển sang `notes/log/`. Giữ CONTEXT.md ≤ 80 dòng VÀ ≤ 6 KB.
+- Cuối ngày hỏi số giờ làm để ghi vào nhật ký.
 
 ## Snapshot
 

@@ -119,12 +119,12 @@ Bạn đã chạy được CV32E40P trên PYNQ-Z2 (đọc/ghi giá trị 42, hi�
 
 Quy tắc tick: chỉ tick một việc khi đã có bằng chứng ghi trong notes/ (số đo, log, file). Việc mới xong một phần thì ghi tiến độ ở cuối dòng, ví dụ (4/7).
 
-- [ ] Đọc kỹ bài (1); tải zip repo `riscv_asconp_accelerator` (các phần `hw_core`, `sw`)
+- [ ] Đọc kỹ bài (1); tải zip repo `riscv_asconp_accelerator` (các phần `hw_core`, `sw`) – (bài: đã đọc xong 29/11; repo: chưa tải)
 - [ ] Xem lịch sử commit của `hw_core` trên GitHub, lập danh sách file và đoạn RTL bị sửa so với RI5CY gốc
 - [ ] Đọc SP 800-232 phần Ascon-p và Ascon-AEAD128; ghi các khác biệt so với Ascon v1.2 (bài 5)
-- [ ] Kiểm tra lõi đang có theo bảng trên; ghi lại tag, tham số, danh sách file để đưa vào báo cáo (4/7 tiêu chí: nguồn/tag, tham số, regfile FF, clock gate)
-- [ ] Dựng lại bộ nhớ: một RAM dual-port khoảng 32 KB dùng chung cho lệnh và dữ liệu, có byte-enable, khởi tạo bằng `$readmemh("firmware.mem")`; thanh ghi kết quả tách riêng (vd `0x1000_0000`) nối ra LED và VIO. Làm trước khi chạy chương trình C đầu tiên
-- [ ] Bổ sung phần còn thiếu (testbench XSim, luồng C, `mcycle`)
+- [ ] Kiểm tra lõi đang có theo bảng trên; ghi lại tag, tham số, danh sách file để đưa vào báo cáo (5/7 tiêu chí: nguồn/tag, tham số, regfile FF, clock gate, testbench XSim dùng đúng top + .mem; còn: chương trình C có crt0, đọc mcycle)
+- [x] Dựng lại bộ nhớ: một RAM dual-port khoảng 32 KB dùng chung cho lệnh và dữ liệu, có byte-enable, khởi tạo bằng `$readmemh("firmware.mem")`; thanh ghi kết quả tách riêng (vd `0x1000_0000`) nối ra LED và VIO. Làm trước khi chạy chương trình C đầu tiên
+- [ ] Bổ sung phần còn thiếu (testbench XSim, luồng C, `mcycle`) – (testbench XSim: xong; luồng C, mcycle: chưa)
 - [ ] Bắt đầu RTL khối 1 vòng Ascon-p và unit testbench (làm thêm nếu dư thời gian, hợp nhất ngay sau buổi đọc SP 800-232; hạn cứng tuần 3, không tính vào M1)
 - [ ] Viết nháp Chương 1
 
