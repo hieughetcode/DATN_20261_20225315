@@ -1,109 +1,91 @@
-
-module cv32e40p_system_top (
+module cv32e40p_system_top #(
+    parameter string INIT_FILE = "test_prog.mem"     // chương trình nạp vào RAM
+) (
     input  logic        clk_i,
     input  logic        rst_ni,
     output logic [31:0] result_o,
     output logic        core_sleep_o
 );
 
-    localparam int MEM_WORDS = 256;
-
-    logic [31:0] imem [0:MEM_WORDS-1];
-    logic [31:0] dmem [0:MEM_WORDS-1];
+    // ===== Bản đồ địa chỉ =====
+    // 0x0000_0000 – 0x0000_7FFF : RAM 32 KB (addr[31:28] = 0)
+    // 0x1000_0000               : thanh ghi kết quả (addr[31:28] = 1)
+    localparam int MEM_WORDS = 8192;
 
     // CPU instruction interface
-    logic        instr_req;
-    logic        instr_gnt;
-    logic        instr_rvalid;
-    logic [31:0] instr_addr;
-    logic [31:0] instr_rdata;
+    logic        instr_req, instr_gnt, instr_rvalid;
+    logic [31:0] instr_addr, instr_rdata;
     logic        instr_rvalid_q;
-    logic [31:0] instr_rdata_q;
 
     // CPU data interface
-    logic        data_req;
-    logic        data_gnt;
-    logic        data_rvalid;
-    logic        data_we;
+    logic        data_req, data_gnt, data_rvalid, data_we;
     logic [3:0]  data_be;
-    logic [31:0] data_addr;
-    logic [31:0] data_wdata;
-    logic [31:0] data_rdata;
+    logic [31:0] data_addr, data_wdata, data_rdata;
     logic        data_rvalid_q;
-    logic [31:0] data_rdata_q;
 
     logic        irq_ack;
     logic [4:0]  irq_id;
-    logic        debug_havereset;
-    logic        debug_running;
-    logic        debug_halted;
+    logic        debug_havereset, debug_running, debug_halted;
 
-    integer i;
-    integer b;
+    // ===== Giải mã địa chỉ dữ liệu =====
+    logic sel_ram, sel_res;          // yêu cầu đang trỏ vào RAM hay thanh ghi KQ
+    logic sel_res_q;                 // nhớ lại: lần đọc trước là của thiết bị nào
+    assign sel_ram = (data_addr[31:28] == 4'h0);
+    assign sel_res = (data_addr[31:28] == 4'h1);
 
-    // Initialize instruction memory with NOP instructions.
-    // Then install a small test program.
-    initial begin
-        for (i = 0; i < MEM_WORDS; i = i + 1) begin
-            imem[i] = 32'h00000013; // addi x0, x0, 0
-            dmem[i] = 32'h00000000;
-        end
+    // ===== RAM dual-port =====
+    logic [31:0] ram_rdata;
 
-        imem[0] = 32'h02A00093; // addi x1, x0, 42
-        imem[1] = 32'h04000113; // addi x2, x0, 64
-        imem[2] = 32'h00112023; // sw   x1, 0(x2)
-        imem[3] = 32'h0000006F; // jal  x0, 0
-    end
+    dp_ram #(
+        .WORDS     (MEM_WORDS),
+        .INIT_FILE (INIT_FILE)
+    ) u_ram (
+        .clk_i     (clk_i),
+        // Cổng A – lệnh
+        .a_en_i    (instr_req),
+        .a_addr_i  (instr_addr[14:2]),
+        .a_rdata_o (instr_rdata),
+        // Cổng B – dữ liệu
+        .b_en_i    (data_req & sel_ram),
+        .b_we_i    (data_we ? data_be : 4'b0000),
+        .b_addr_i  (data_addr[14:2]),
+        .b_wdata_i (data_wdata),
+        .b_rdata_o (ram_rdata)
+    );
 
-    // For this simple test memory, accept every request.
+    // ===== Bắt tay với CPU: luôn nhận, trả dữ liệu sau 1 chu kỳ =====
     assign instr_gnt = 1'b1;
     assign data_gnt  = 1'b1;
 
-    // Instruction response: one cycle after a request.
     always_ff @(posedge clk_i or negedge rst_ni) begin
         if (!rst_ni) begin
             instr_rvalid_q <= 1'b0;
-            instr_rdata_q  <= 32'h00000013;
+            data_rvalid_q  <= 1'b0;
+            sel_res_q      <= 1'b0;
         end else begin
             instr_rvalid_q <= instr_req;
-
-            if (instr_req) begin
-                instr_rdata_q <= imem[instr_addr[9:2]];
-            end
+            data_rvalid_q  <= data_req;
+            sel_res_q      <= sel_res;
         end
     end
 
     assign instr_rvalid = instr_rvalid_q;
-    assign instr_rdata  = instr_rdata_q;
+    assign data_rvalid  = data_rvalid_q;
 
-    // Data memory response and byte-enabled writes.
+    // ===== Thanh ghi kết quả (memory-mapped I/O) =====
+    logic [31:0] result_q;
+
     always_ff @(posedge clk_i or negedge rst_ni) begin
-        if (!rst_ni) begin
-            data_rvalid_q <= 1'b0;
-            data_rdata_q  <= 32'b0;
-        end else begin
-            data_rvalid_q <= data_req;
-
-            if (data_req) begin
-                data_rdata_q <= dmem[data_addr[9:2]];
-
-                if (data_we) begin
-                    for (b = 0; b < 4; b = b + 1) begin
-                        if (data_be[b]) begin
-                            dmem[data_addr[9:2]][8*b +: 8]
-                                <= data_wdata[8*b +: 8];
-                        end
-                    end
-                end
-            end
-        end
+        if (!rst_ni)
+            result_q <= 32'h0;
+        else if (data_req & data_we & sel_res)
+            result_q <= data_wdata;
     end
 
-    assign data_rvalid = data_rvalid_q;
-    assign data_rdata  = data_rdata_q;
+    assign result_o = result_q;
 
-    // Observe data memory word 16 (byte address 64).
-    assign result_o = dmem[16];
+    // Dữ liệu trả về CPU: lấy từ thanh ghi KQ hay từ RAM
+    assign data_rdata = sel_res_q ? result_q : ram_rdata;
 
     // Instantiate the CV32E40P processor.
     cv32e40p_top #(
