@@ -4,6 +4,7 @@ Gom dần, mang theo khi gặp thầy. Hỏi xong thì tick và ghi câu trả l
 
 - [ ] Test vector chuẩn (KAT, vd `LWC_AEAD_KAT_128_128.txt`) là dữ liệu để kiểm tra đúng/sai – em có được dùng nguyên không?
 - [ ] Công cụ và IP có sẵn (GCC xPack, Clocking Wizard, VIO của Vivado) – em có được dùng không?
+- [ ] Bài (1) đo trên ASIC 65 nm (kGE, 50 MHz), em làm trên FPGA (LUT, 25 MHz). Em so sánh bằng chỉ số độc lập nền tảng (chu kỳ, cycles/byte, speedup, % tài nguyên tăng so với lõi gốc), không so kGE ↔ LUT – thầy có chấp nhận cách so này không?
 
 ## Đã trả lời
 - [x] Hạn nộp quyển chính thức? → 12/01/2027.

@@ -757,13 +757,13 @@
 
 - 7.5 Pipelined Processor
   - Ý tưởng: chia single-cycle thành 5 tầng, 5 lệnh chạy gối nhau như dây chuyền (giặt → sấy → gấp)
-    | Tầng          | Việc                                |
-    | ------------- | ----------------------------------- |
-    | F (Fetch)     | Đọc lệnh từ bộ nhớ lệnh             |
-    | D (Decode)    | Đọc register file, giải mã lệnh     |
-    | E (Execute)   | ALU tính toán                       |
-    | M (Memory)    | Đọc/ghi bộ nhớ dữ liệu              |
-    | W (Writeback) | Ghi kết quả vào register file       |
+    | Tầng          | Việc                            |
+    | ------------- | ------------------------------- |
+    | F (Fetch)     | Đọc lệnh từ bộ nhớ lệnh         |
+    | D (Decode)    | Đọc register file, giải mã lệnh |
+    | E (Execute)   | ALU tính toán                   |
+    | M (Memory)    | Đọc/ghi bộ nhớ dữ liệu          |
+    | W (Writeback) | Ghi kết quả vào register file   |
   - Mỗi tầng chỉ 1 khối chậm → chu kỳ ngắn (200 ps theo tầng chậm nhất là bộ nhớ)
   - Độ trễ 1 lệnh: 5 × 200 = 1000 ps (LÂU HƠN single-cycle 680 ps) nhưng thông lượng 1 lệnh/200 ps (nhanh hơn ~3,4 lần) → thông lượng quan trọng hơn độ trễ
   - Register file: GHI nửa đầu chu kỳ (sườn xuống), ĐỌC nửa sau → lệnh ở W và lệnh ở D cùng chu kỳ vẫn trao đổi được
@@ -819,3 +819,68 @@
     - Lệnh Ascon (bài 1) đọc 10 thanh ghi state ở tầng ID nhưng KHÔNG có forwarding → ràng buộc: lệnh ngay trước không được ghi thanh ghi state; lw vào state phải cách ≥ 2 lệnh (= "chèn nop bằng phần mềm" mà sách chê)
     - Hướng E1 = thêm Hazard Unit (stall/forward) cho lệnh Ascon để bỏ ràng buộc trên
     - Chương 4 phải tính đúng: thời gian = số lệnh × CPI × chu kỳ (lệnh Ascon giảm số lệnh nhưng có thể làm đường găng dài thêm)
+
+- 7.6 HDL Representation (SystemVerilog – chỉ đọc cột SV, bỏ VHDL)
+  - Code CPU single-cycle (7.3) viết thành SV; bộ nhớ lệnh/dữ liệu tách khỏi datapath, nối bằng bus địa chỉ/dữ liệu. Bộ xử lý hoàn chỉnh phải đọc được DỮ LIỆU từ vùng chứa lệnh (vd hằng số .rodata) → lý do dùng 1 RAM chung
+  - Cây phân cấp và đối chiếu CV32E40P:
+    | DDCA                 | CV32E40P (hw/rtl/cv32e40p/)                      |
+    | -------------------- | ------------------------------------------------ |
+    | top                  | hw/rtl/soc/cv32e40p_system_top.sv (SoC của mình) |
+    | riscvsingle          | cv32e40p_core.sv                                 |
+    | controller / maindec | cv32e40p_decoder.sv, cv32e40p_controller.sv      |
+    | regfile              | cv32e40p_register_file_ff.sv                     |
+    | alu                  | cv32e40p_alu.sv                                  |
+    | (tầng pipeline)      | cv32e40p_if_stage / id_stage / ex_stage .sv      |
+    | imem, dmem           | RAM trong SoC của mình                           |
+  - riscvsingle: module CPU, chỉ nối controller + datapath. Cổng: PC ra / Instr vào; ALUResult, WriteData, MemWrite ra / ReadData vào
+    - controller nhận Instr[6:0] (op), Instr[14:12] (funct3), Instr[30] (funct7b5), Zero
+    - Nối cổng theo thứ tự (positional); CV32E40P nối theo tên .clk_i(clk) → tự viết nên dùng theo tên
+    - PCSrc dùng mà không khai báo → dây ngầm 1 bit (dễ lỗi; code chuyên nghiệp dùng `default_nettype none)
+  - controller = maindec + aludec; ALUOp, Branch là dây nội bộ
+    - `assign PCSrc = Branch & Zero | Jump;` → nhảy nếu (rẽ nhánh VÀ bằng nhau) HOẶC jal (cổng AND + OR Hình 7.16)
+  - maindec = bảng giải mã viết thành case:
+    - `{RegWrite, ImmSrc, ALUSrc, MemWrite, ResultSrc, Branch, ALUOp, Jump} = controls` → gói 11 tín hiệu thành 1 bó 11 bit
+    - `always_comb case(op) 7'b0000011: controls = 11'b1_00_1_0_01_0_00_0; // lw` – mỗi case = 1 hàng bảng; `_` chỉ để dễ đọc; x = don't care
+  - aludec: case lồng (ALUOp → funct3); RtypeSub = funct7b5 & op[5]: phải kiểm tra op[5] vì addi số âm có bit 30 = 1 (thuộc immediate) → không được hiểu nhầm thành sub
+  - datapath: mỗi dòng = 1 khối trên Hình 7.15; 3 nhóm: logic PC (flopr, 2 adder, pcmux), regfile + extend (A1 = Instr[19:15] rs1, A2 = Instr[24:20] rs2, A3 = Instr[11:7] rd), ALU (srcbmux, alu, resultmux). Mỗi mux ↔ 1 tín hiệu điều khiển (PCSrc, ALUSrc, ResultSrc)
+  - Khối chung (7.6.2):
+    | Khối    | Cú pháp học được                                                                                                             |
+    | ------- | ---------------------------------------------------------------------------------------------------------------------------- |
+    | adder   | `assign y = a + b;`                                                                                                          |
+    | extend  | `{20{instr[31]}}` lặp bit dấu 20 lần; `{A, B}` ghép bit → mở rộng dấu bằng phần cứng; B/J-type thêm `1'b0` cuối              |
+    | flopenr | `#(parameter WIDTH = 8)`; `always_ff @(posedge clk, posedge reset)`; `<=` non-blocking; `en` = 0 giữ nguyên (cách làm stall) |
+    | mux3    | `assign y = s[1] ? d2 : (s[0] ? d1 : d0);` (toán tử ? : như C)                                                               |
+    - `#(32)` khi gắn khối = truyền tham số độ rộng 32 bit; `32'd4` = số 4 rộng 32 bit hệ thập phân; `7'b…` hệ nhị phân
+  - 7.6.3 Testbench (ad hoc testing):
+    - `initial` chạy 1 lần (reset 22 rồi thả); `always` tạo clock chu kỳ 10; `#n` chờ n đơn vị thời gian (chỉ mô phỏng)
+    - Kiểm tra ở negedge clk: ghi 25 vào địa chỉ 100 → "Simulation succeeded" (giống tb của mình kiểm tra result_o = 42)
+    - imem/dmem: `logic [31:0] RAM[63:0]` (64 word); `$readmemh("riscvtest.txt", RAM)` nạp file hex; `RAM[a[31:2]]` = địa chỉ byte / 4 → số thứ tự word
+    - ⚠️ Không chép dmem cho FPGA:
+      | Sách                       | RAM của mình (cần BRAM)                    |
+      | -------------------------- | ------------------------------------------ |
+      | Đọc tổ hợp (assign rd = …) | Đọc có clock trong always_ff → mới ra BRAM |
+      | 64 word                    | ~32 KB (8192 word)                         |
+      | Ghi nguyên word            | Byte-enable 4 bit (cho sb/sh của C)        |
+      | 2 bộ nhớ riêng             | 1 RAM dual-port chung lệnh + dữ liệu       |
+  - 🔑 Liên quan đề tài – thêm lệnh vào decoder:
+    | Lệnh mới                       | Phải làm                                            |
+    | ------------------------------ | --------------------------------------------------- |
+    | Dùng phần cứng có sẵn (addi)   | Chỉ thêm 1 case                                     |
+    | Cần phần cứng mới (jal, Ascon) | Thêm bit tín hiệu + case + khối phần cứng + nối dây |
+    - Lệnh Ascon: (1) decoder thêm AsconEn + case opcode 0x0B/funct3 = 3; (2) module 1 round; (3) mux 10 thanh ghi trong regfile; (4) nối AsconEn qua id_stage
+    - Tín hiệu mới phải = 0 với mọi lệnh khác (đặt mặc định); decoder CV32E40P gán từng tín hiệu riêng trong case, mặc định ở đầu khối
+    - `{x13, x12}` – ghép 2 thanh ghi 32 bit thành 1 word 64 bit cho khối Ascon
+
+- 7.7 Advanced Microarchitecture (tóm tắt – đọc lướt)
+  | Kỹ thuật           | Ý tưởng                                                              | Ví von                          |
+  | ------------------ | -------------------------------------------------------------------- | ------------------------------- |
+  | Deep pipeline      | 10–20 tầng → chu kỳ ngắn hơn, nhưng hazard đắt hơn, phí thanh ghi tăng | Nhiều công nhân, mỗi người ít việc |
+  | Micro-operations   | Lệnh phức tạp tách thành nhiều lệnh nhỏ bên trong CPU                 | Công thức dài chia bước nhỏ     |
+  | Branch prediction  | Đoán nhánh theo lịch sử → đoán đúng thì không flush                  | GPS nhớ bạn hay rẽ trái         |
+  | Superscalar        | Mỗi chu kỳ chạy 2+ lệnh (nhiều ALU)                                  | Mở nhiều làn đường              |
+  | Out-of-order       | Lệnh đủ dữ liệu chạy trước, không theo thứ tự → né stall             | Món nào sẵn nguyên liệu nấu trước |
+  | Register renaming  | Thanh ghi ẩn để tránh xung đột giả khi chạy không theo thứ tự        | Đặt thêm bàn phụ                |
+  | Multithreading     | 1 lõi xen kẽ nhiều luồng; luồng này chờ thì luồng kia chạy           | Nấu song song 2 nồi             |
+  | Multiprocessors    | Nhiều lõi trên 1 chip                                                | Thuê thêm đầu bếp               |
+  - 7.8–7.9: góc nhìn thực tế (CPU thương mại) + tóm tắt chương
+  - Liên quan đề tài: CV32E40P không dùng các kỹ thuật trên (4 tầng, 1 lệnh/chu kỳ, đúng thứ tự, đoán nhánh đơn giản) – CPU nhúng nhỏ, ít mạch, tiết kiệm điện → muốn tăng tốc thì thêm lệnh chuyên dụng (ISE) là hợp lý → dùng biện luận ở Chương 2
