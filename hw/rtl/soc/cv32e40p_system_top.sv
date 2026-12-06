@@ -1,5 +1,5 @@
 module cv32e40p_system_top #(
-    parameter string INIT_FILE = "test_prog.mem"     // chương trình nạp vào RAM
+    parameter string INIT_FILE = "firmware.mem"     // chương trình nạp vào RAM
 ) (
     input  logic        clk_i,
     input  logic        rst_ni,

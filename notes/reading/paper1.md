@@ -33,13 +33,13 @@ Repo: github.com/Steinegger/riscv_asconp_accelerator (hw_core, sw).
   4. Phân tích implementation security của Isap (ngoài phạm vi đề tài)
 - Mã nguồn: github.com/Steinegger/riscv_asconp_accelerator (chỉ tham khảo – quy định tự viết)
 - Bố cục bài & mức đọc cho đề tài:
-  | Mục | Nội dung                                              | Mức đọc          |
-  | --- | ----------------------------------------------------- | ---------------- |
-  | 2   | Nền: RISC-V, RI5CY, Ascon, Isap                       | Nhanh, bỏ Isap   |
-  | 3   | Thiết kế bộ tăng tốc, giao diện phần mềm, sửa RI5CY, số liệu phần cứng | ⭐ Kỹ nhất |
-  | 4   | Benchmark hashing, PRNG, AEAD                         | ⭐ Lấy bảng số liệu |
-  | 5   | Implementation security của Isap                      | Bỏ qua           |
-  | 6   | Kết luận (future work → gợi ý mở rộng)                | Nhanh            |
+  | Mục | Nội dung                                                               | Mức đọc            |
+  | --- | ---------------------------------------------------------------------- | ------------------ |
+  | 2   | Nền: RISC-V, RI5CY, Ascon, Isap                                        | Nhanh, bỏ Isap     |
+  | 3   | Thiết kế bộ tăng tốc, giao diện phần mềm, sửa RI5CY, số liệu phần cứng | ⭐ Kỹ nhất          |
+  | 4   | Benchmark hashing, PRNG, AEAD                                          | ⭐ Lấy bảng số liệu |
+  | 5   | Implementation security của Isap                                       | Bỏ qua             |
+  | 6   | Kết luận (future work → gợi ý mở rộng)                                 | Nhanh              |
 - Thuật ngữ: kGE = diện tích ASIC tính theo số cổng NAND2 tương đương (FPGA → so % LUT tăng); tightly coupled = gắn vào lõi qua lệnh mới (≠ co-processor qua bus)
 
 ### 3. Hardware Acceleration for Ascon-p (⭐ phần tái hiện)
@@ -47,10 +47,10 @@ Repo: github.com/Steinegger/riscv_asconp_accelerator (hw_core, sw).
   1. Không làm co-processor (tốn thanh ghi riêng, tốn chu kỳ chuyển dữ liệu, kém linh hoạt) → dùng luôn register file chứa state, chỉ thêm mạch tổ hợp 1 round; mode AEAD viết bằng phần mềm
   2. Lệnh I-type: opcode 0x0B (custom-0), funct3 = 3, rd = rs1 = 0; imm[11] endianness, imm[10:8] ROUNDS, imm[7:0] round constant → mã = 0x___0300B (___ = imm), vd imm 0x0F0 → 0x0F00300B
   3. State cố định ở 10 thanh ghi (thanh ghi tuỳ ý → thêm nhiều cổng regfile, rất tốn):
-     | Word (lane) | Thanh ghi    | Vai trò  |
-     | ----------- | ------------ | -------- |
-     | S0          | x12‖x13 (a2,a3) | rate  |
-     | S1          | x14‖x15 (a4,a5) | rate  |
+     | Word (lane) | Thanh ghi       | Vai trò  |
+     | ----------- | --------------- | -------- |
+     | S0          | x12‖x13 (a2,a3) | rate     |
+     | S1          | x14‖x15 (a4,a5) | rate     |
      | S2          | x16‖x17 (a6,a7) | capacity |
      | S3          | x28‖x29 (t3,t4) | capacity |
      | S4          | x30‖x31 (t5,t6) | capacity |
@@ -65,15 +65,15 @@ Repo: github.com/Steinegger/riscv_asconp_accelerator (hw_core, sw).
   - Giải pháp phần cứng (= hướng E1): stall tối đa 2 chu kỳ, hoặc forwarding vào khối Ascon (tốn mạch)
 - Ghép lệnh vào thuật toán: lệnh Ascon-p chỉ "xay 1 round"; nạp/XOR/lấy C vẫn dùng lw/xor/sw. p[12] = 12 lệnh (RC F0, E1, D2, C3, B4, A5, 96, 87, 78, 69, 5A, 4B); p[8] = 8 lệnh (B4 … 4B). Đặt 1 lệnh khác (vd sw) giữa lệnh ghi state và asconp
 - 3.3 Hardware Metrics (ASIC – phần lớn thuật ngữ không dùng cho FPGA):
-  | Bài (1) – ASIC         | Tương đương trong đề tài (FPGA)     |
-  | ---------------------- | ----------------------------------- |
-  | Cadence RTL Compiler   | Vivado Synthesis                    |
-  | NanoRoute              | Vivado Implementation               |
-  | umc065LL (65 nm)       | Zynq-7020 (PYNQ-Z2)                 |
-  | SRAM macro 64 kbit     | BRAM (RAM dual-port)                |
-  | Arbitration module     | Không cần (RAM dual-port)           |
-  | ungroup-ok = false     | report_utilization -hierarchical    |
-  | kGE                    | LUT, FF                             |
+  | Bài (1) – ASIC       | Tương đương trong đề tài (FPGA)  |
+  | -------------------- | -------------------------------- |
+  | Cadence RTL Compiler | Vivado Synthesis                 |
+  | NanoRoute            | Vivado Implementation            |
+  | umc065LL (65 nm)     | Zynq-7020 (PYNQ-Z2)              |
+  | SRAM macro 64 kbit   | BRAM (RAM dual-port)             |
+  | Arbitration module   | Không cần (RAM dual-port)        |
+  | ungroup-ok = false   | report_utilization -hierarchical |
+  | kGE                  | LUT, FF                          |
   - Lõi RI5CY commit 528ddd4, 50 MHz, tắt FPU
   - Đường găng: thử 1–6 round/lệnh ở 50 MHz (20 ns) → đều đạt timing; diện tích tăng tuyến tính (6 round: khối Ascon 24,7 kGE, lõi 70,8 kGE) → suy ngược 1 round ≤ 20/6 ≈ 3,3 ns → ~300 MHz (ước lượng gián tiếp, không đo trực tiếp)
   - 💡 Hướng E2: làm lại thí nghiệm 1/2/3/6 round/lệnh trên FPGA, đo Fmax thật (WNS) + LUT
@@ -95,15 +95,15 @@ Repo: github.com/Steinegger/riscv_asconp_accelerator (hw_core, sw).
   - Sắp lệnh né hazard: lw cách xor dùng nó 1 lệnh; sw chen giữa xor (ghi state) và ASCON-P
 - Code 2 – absorb của hash: không có sw, 12 round → 18 chu kỳ / 8 byte
 - Bảng 2 (cycles/byte; phần Ascon):
-  | Bản                   | 64 B  | 1536 B | long  | Binary (B) |
-  | --------------------- | ----- | ------ | ----- | ---------- |
-  | Ascon-C (-O3)         | 164,3 | 110,6  | 108,3 | 11 716     |
-  | Ascon-C (-Os)         | 269,7 | 187,1  | 183,5 | 2 104      |
-  | Ascon-ASM + HW-A      | 4,2   | 2,2    | 2,1   | 888        |
-  | AsconHash-C (-O3)     | 306,9 | 208,0  | 203,8 | 20 244     |
-  | AsconHash-C (-Os)     | 423,3 | 268,0  | 261,3 | 1 528      |
-  | AsconHash-ASM + HW-A  | 4,6   | 2,6    | 2,5   | 484        |
-  | AsconXOF-ASM + HW-A   | 4,0   | 2,3    | 2,3   | 484        |
+  | Bản                  | 64 B  | 1536 B | long  | Binary (B) |
+  | -------------------- | ----- | ------ | ----- | ---------- |
+  | Ascon-C (-O3)        | 164,3 | 110,6  | 108,3 | 11 716     |
+  | Ascon-C (-Os)        | 269,7 | 187,1  | 183,5 | 2 104      |
+  | Ascon-ASM + HW-A     | 4,2   | 2,2    | 2,1   | 888        |
+  | AsconHash-C (-O3)    | 306,9 | 208,0  | 203,8 | 20 244     |
+  | AsconHash-C (-Os)    | 423,3 | 268,0  | 261,3 | 1 528      |
+  | AsconHash-ASM + HW-A | 4,6   | 2,6    | 2,5   | 484        |
+  | AsconXOF-ASM + HW-A  | 4,0   | 2,3    | 2,3   | 484        |
   - Speedup: AEAD 108,3/2,1 ≈ 50×; hash 203,8/2,5 ≈ 80×; binary nhỏ hơn cả C -Os
   - Message ngắn chậm hơn vì Init/Final (p[12]) chiếm tỉ lệ lớn
 - 4.2 Isap (ngoài phạm vi): re-keying ~1 600 chu kỳ; message dài 4,2–5,0 cycles/byte (≈ 2× Ascon)

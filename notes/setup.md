@@ -10,6 +10,15 @@ Trước khi gõ: bộ gõ để **E** (tiếng Anh); terminal VS Code mở bằ
 | Dịch C ra assembly để đọc | `riscv-none-elf-gcc -march=rv32imc_zicsr -mabi=ilp32 -O2 -S sw/TEN.c -o sw/TEN.s` |
 | Xem kích thước code       | `riscv-none-elf-size sw/TEN.o`                                                    |
 | Xem file trong thư mục    | `ls sw`                                                                           |
+| **Build C → firmware.mem** | `powershell -ExecutionPolicy Bypass -File sw/build.ps1 sw/tests/TEN.c` (nhiều file: `a.c,b.c`) |
+| Xem ký hiệu và địa chỉ    | `riscv-none-elf-nm sw/build/firmware.elf`                                          |
+| Chạy lại mô phỏng sau khi build | Vivado: nút **Relaunch Simulation** (không cần add lại file)                 |
+
+Luồng build (sw/build.ps1): `crt0.S + *.c` → gcc (`-O2 -nostdlib -ffreestanding -T sw/common/link.ld`) → `firmware.elf` → `objcopy -O verilog --verilog-data-width=4` → `firmware.mem` (+ `firmware.lst` disassembly, bảng `size`). Vivado: sim source `sw/build/firmware.mem` (không copy vào project); `INIT_FILE = "firmware.mem"` trong cv32e40p_system_top.sv.
+
+Đo chu kỳ: `csrw mcountinhibit, zero` trước (reset = tắt đếm) → `csrr x, mcycle` 2 lần rồi trừ; chi phí đo = 4 chu kỳ (xem measurements.md).
+
+GCC cho PC: MinGW.org GCC 6.3.0 (32-bit) – chỉ để test Ascon C với KAT trước khi chạy RISC-V; in số 64 bit bằng 2 nửa `%08lx`, tránh `%llx`.
 
 Đọc output objdump: `địa chỉ:  mã_hex  lệnh`. `li` = addi (lệnh giả); `.insn 4, 0x…` = lệnh lạ objdump không biết tên.
 

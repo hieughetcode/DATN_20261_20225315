@@ -11,3 +11,10 @@ Ghi ngay khi gặp lỗi. Dòng mới thêm xuống cuối.
 | 21/11 | dmem bị tổng hợp thành 8192 FF (BRAM = 0), đường găng nằm ở bộ nhớ | cv32e40p_system_top.sv: (1) dmem được ghi trong always_ff có reset bất đồng bộ; (2) data_rdata_q có reset bất đồng bộ; (3) result_o = dmem[16] đọc tổ hợp | Khi dựng RAM mới: mảng nhớ ghi trong always_ff @(posedge clk) không reset; đọc có clock (reset nếu cần thì đồng bộ); thanh ghi kết quả tách riêng tại 0x1000_0000. Kiểm tra: BRAM > 0, FDRE giảm ~8192 |
 | 29/11 | (Đã sửa) dmem dạng FF ở dòng trên | – | dp_ram.sv + giải mã địa chỉ + thanh ghi KQ riêng → synthesis BRAM = 8, FF 9109 → 2097 |
 | 29/11 | XSim: `WARNING: 0ns : none of the conditions were true for unique case … cv32e40p_load_store_unit.sv:419` | Ở 0 ns (trước reset) tín hiệu còn là x → unique case không khớp nhánh nào | Vô hại, nằm trong lõi gốc → BỎ QUA, không sửa |
+| 06/12 | `Fatal error: can't create sw/build/crt0.o: No such file or directory` | Thư mục sw/build chưa có; gcc không tự tạo thư mục | `New-Item -ItemType Directory -Force sw/build` (build.ps1 đã tự làm) |
+| 06/12 | `unrecognized opcode '_start'`; `junk at end of line ... '3'` | Nhãn thiếu `:` (`_start`), gõ `3.` thay `3:`; đặt `:` nhầm sang `.globl _start:` | Nhãn có `:` (`_start:`), chỉ thị `.globl` không có `:` |
+| 06/12 | `link.ld:10: syntax error` | Gõ `SECTION` thay `SECTIONS` → lỗi báo ở dòng `{` ngay sau | Sửa `SECTIONS`; lỗi cú pháp xem dòng báo và dòng trước |
+| 06/12 | build.ps1 không tạo firmware.elf, mô phỏng vẫn chạy bản cũ | Biến gõ sai `@flag`, `@Srcc` → PowerShell coi là rỗng, KHÔNG báo lỗi; `Write-Host "Ok" -> file` tạo file rác | `@flags`, `@Src`; để cả chuỗi trong nháy. Luôn đọc output build trước khi mô phỏng |
+| 06/12 | `FAIL: result_o = 66 (0x42)` | Viết `0x42` (hệ 16) thay vì `42` | `42` = `0x2A` |
+| 06/12 | `unknown CSR 'mcounttinhibit'` | Gõ thừa chữ t | `mcountinhibit` (hoặc số hiệu `0x320`) |
+| 06/12 | Đọc mcycle luôn ra 0 | Sau reset `mcountinhibit` = 1 (tắt đếm), cs_registers.sv:1529 | `csrw mcountinhibit, zero` ở đầu chương trình |
