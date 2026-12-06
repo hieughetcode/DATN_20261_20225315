@@ -2,11 +2,12 @@
 
 Gom dần, mang theo khi gặp thầy. Hỏi xong thì tick và ghi câu trả lời ngay dưới.
 
-- [ ] Test vector chuẩn (KAT, vd `LWC_AEAD_KAT_128_128.txt`) là dữ liệu để kiểm tra đúng/sai – em có được dùng nguyên không?
-- [ ] Công cụ và IP có sẵn (GCC xPack, Clocking Wizard, VIO của Vivado) – em có được dùng không?
-- [ ] Bài (1) đo trên ASIC 65 nm (kGE, 50 MHz), em làm trên FPGA (LUT, 25 MHz). Em so sánh bằng chỉ số độc lập nền tảng (chu kỳ, cycles/byte, speedup, % tài nguyên tăng so với lõi gốc), không so kGE ↔ LUT – thầy có chấp nhận cách so này không?
+(Chưa có câu hỏi mới.)
 
 ## Đã trả lời
+- [x] (1/12) Test vector chuẩn (KAT) có được dùng nguyên không? → Được dùng.
+- [x] (1/12) Công cụ và IP có sẵn (GCC xPack, Clocking Wizard, VIO) có được dùng không? → Được dùng.
+- [x] (1/12) Bài (1) đo trên ASIC, em làm trên FPGA – so bằng chu kỳ, cycles/byte, speedup, % tài nguyên tăng, không so kGE ↔ LUT? → Đồng ý: đo trên FPGA theo các chỉ số tương ứng như bình thường.
 - [x] Hạn nộp quyển chính thức? → 12/01/2027.
 - [x] Lõi CV32E40P có được dùng nguyên không? → Được, nhưng phải hiểu.
 - [x] Code (Ascon C, assembly, RTL) có được dùng lại không? → Không, tự viết; mã có sẵn chỉ tham khảo.
