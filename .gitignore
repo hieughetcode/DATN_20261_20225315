@@ -13,5 +13,6 @@ vivado/
 
 # Tài liệu tham khảo có bản quyền
 ref/papers/
+ref/repos/
 # Build output (sinh ra từ sw/, không commit)
 sw/build/
