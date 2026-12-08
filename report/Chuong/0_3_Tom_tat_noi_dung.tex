@@ -1,0 +1,35 @@
+\documentclass[../DoAn.tex]{subfiles}
+\begin{document}
+
+\begin{center}
+    \Large{\textbf{TÓM TẮT NỘI DUNG ĐỒ ÁN}}\\
+\end{center}
+\vspace{1cm}
+% Nháp (mentor 07/12/2026). Template: 200–350 từ (Word đếm mỗi tiếng = 1 từ), đoạn văn liền
+% (KHÔNG gạch đầu dòng), theo thứ tự (i) vấn đề + các hướng hiện có + hạn chế,
+% (ii) hướng tiếp cận chọn + lý do, (iii) tổng quan giải pháp, (iv) đóng góp + kết quả.
+% Phần chữ đỏ = kết quả PA1 chưa có → điền sau M4 (21/12). Viết lại lần cuối khi xong quyển.
+
+% (i-a) Bối cảnh đời sống → nhu cầu bảo mật → Ascon → khó khăn trên CPU 32 bit
+Đồng hồ thông minh, khoá cửa điện tử hay cảm biến sức khoẻ liên tục gửi dữ liệu cá nhân qua mạng, nên dữ liệu cần được giữ bí mật và phát hiện được khi bị sửa đổi. Bộ xử lý trong các thiết bị này nhỏ, chạy bằng pin và ít bộ nhớ, khó đáp ứng các thuật toán mã hoá truyền thống. Vì vậy, NIST đã chuẩn hoá Ascon trong tài liệu SP 800-232 năm 2025 làm chuẩn mật mã hạng nhẹ. Tuy nhiên, trên bộ xử lý 32 bit, hoán vị Ascon-p làm việc với từ 64 bit nên phải tách thành nhiều lệnh; Ascon-AEAD128 viết bằng C trên lõi RISC-V CV32E40P cần khoảng 91 chu kỳ cho mỗi byte.
+
+% (i-b) Các hướng hiện có và hạn chế
+Hiện có ba hướng tăng tốc. Tối ưu phần mềm không cần sửa phần cứng nhưng bị giới hạn bởi tập lệnh. Bộ đồng xử lý gắn trên bus cho tốc độ cao nhưng tốn diện tích và chi phí truyền dữ liệu. Mở rộng tập lệnh, tiêu biểu là nghiên cứu của Steinegger và Primas, đạt tốc độ cao với chi phí nhỏ nhưng được thiết kế cho Ascon phiên bản 1.2 và đánh giá trên ASIC.
+
+% (ii) Hướng tiếp cận được chọn và lý do
+Đồ án chọn hướng mở rộng tập lệnh, vì lệnh mới dùng trực tiếp register file của lõi, không cần thanh ghi riêng và không truyền dữ liệu qua bus.
+
+% (iii) Tổng quan giải pháp
+Đồ án xây dựng hệ thống gồm lõi CV32E40P và bộ nhớ BRAM 32 KB trên kit FPGA PYNQ-Z2, cài đặt Ascon-AEAD128 bằng C làm phương án đối chứng, sau đó bổ sung lệnh Ascon-p vào bộ giải mã, register file và tầng thực thi của lõi theo chuẩn SP 800-232.
+
+% (iv) Đóng góp và kết quả
+Phương án đối chứng đúng với toàn bộ 1089 vector kiểm tra chuẩn. Phương án có lệnh mở rộng đạt \textcolor{red}{[..]} chu kỳ mỗi byte, nhanh hơn \textcolor{red}{[..]} lần, với chi phí tăng \textcolor{red}{[..]}\% LUT so với lõi gốc.
+
+\begin{flushright}
+Sinh viên thực hiện\\
+\begin{tabular}{@{}c@{}}
+\textit{(Ký và ghi rõ họ tên)}
+\end{tabular}
+\end{flushright}
+
+\end{document}

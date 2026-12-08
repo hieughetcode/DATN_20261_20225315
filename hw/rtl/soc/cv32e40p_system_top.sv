@@ -4,12 +4,13 @@ module cv32e40p_system_top #(
     input  logic        clk_i,
     input  logic        rst_ni,
     output logic [31:0] result_o,
+    output logic [7:0][31:0] res_all_o,   // cả 8 ô kết quả, nối ra VIO
     output logic        core_sleep_o
 );
 
     // ===== Bản đồ địa chỉ =====
     // 0x0000_0000 – 0x0000_7FFF : RAM 32 KB (addr[31:28] = 0)
-    // 0x1000_0000               : thanh ghi kết quả (addr[31:28] = 1)
+    // 0x1000_0000 – 0x1000_001C : 8 thanh ghi kết quả (addr[31:28] = 1, ô = addr[4:2])
     localparam int MEM_WORDS = 8192;
 
     // CPU instruction interface
@@ -72,20 +73,27 @@ module cv32e40p_system_top #(
     assign instr_rvalid = instr_rvalid_q;
     assign data_rvalid  = data_rvalid_q;
 
-    // ===== Thanh ghi kết quả (memory-mapped I/O) =====
-    logic [31:0] result_q;
+    // ===== Dãy 8 thanh ghi kết quả: 0x1000_0000 + 4*i, i = data_addr[4:2] =====
+    logic [7:0][31:0] res_q;
+    logic [2:0]       res_idx_q;   // nhớ ô vừa truy cập để trả dữ liệu ở chu kỳ sau
 
     always_ff @(posedge clk_i or negedge rst_ni) begin
         if (!rst_ni)
-            result_q <= 32'h0;
+            res_q <= '0;
         else if (data_req & data_we & sel_res)
-            result_q <= data_wdata;
+            res_q[data_addr[4:2]] <= data_wdata;
     end
 
-    assign result_o = result_q;
+    always_ff @(posedge clk_i or negedge rst_ni) begin
+        if (!rst_ni)       res_idx_q <= 3'd0;
+        else if (data_req) res_idx_q <= data_addr[4:2];
+    end
+
+    assign result_o  = res_q[0];   // ô 0 -> LED
+    assign res_all_o = res_q;      // cả 8 ô -> VIO
 
     // Dữ liệu trả về CPU: lấy từ thanh ghi KQ hay từ RAM
-    assign data_rdata = sel_res_q ? result_q : ram_rdata;
+    assign data_rdata = sel_res_q ? res_q[res_idx_q] : ram_rdata;
 
     // Instantiate the CV32E40P processor.
     cv32e40p_top #(

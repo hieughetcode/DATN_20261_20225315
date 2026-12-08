@@ -18,3 +18,4 @@ Ghi ngay khi gặp lỗi. Dòng mới thêm xuống cuối.
 | 06/12 | `FAIL: result_o = 66 (0x42)` | Viết `0x42` (hệ 16) thay vì `42` | `42` = `0x2A` |
 | 06/12 | `unknown CSR 'mcounttinhibit'` | Gõ thừa chữ t | `mcountinhibit` (hoặc số hiệu `0x320`) |
 | 06/12 | Đọc mcycle luôn ra 0 | Sau reset `mcountinhibit` = 1 (tắt đếm), cs_registers.sv:1529 | `csrw mcountinhibit, zero` ở đầu chương trình |
+| 08/12 | Kit: LED nháy đều (tắt ~1,5 s / sáng ~1,5 s), chỉ lộ ra khi chương trình chạy lâu (1089 KAT ~1,6 s); VIO thấy cả 8 ô về 0 | Nguồn 125 MHz (H16) chập chờn khi không cắm dây mạng → clk_wiz mất khoá ~1–3 s/lần (unlock_cnt tăng, btn_cnt = 0); rst_ni = ~btn0 & clk_locked nên CPU bị reset | pynq_z2_top.sv: locked_once (chờ khoá LẦN ĐẦU, sau đó chỉ BTN0 reset). Kiểm chứng: unlock_cnt vẫn tăng nhưng LED đứng yên, 600D600D + CRC A9EC2C35 sau 3 lần BTN0. Demo nên cắm dây LAN |
