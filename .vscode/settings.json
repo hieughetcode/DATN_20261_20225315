@@ -1,0 +1,5 @@
+{
+  // Tắt tô màu số hex (0x808C0001...) trong code C/SV: extension Color Highlight + ô màu sẵn có
+  "color-highlight.enable": false,
+  "editor.colorDecorators": false
+}
