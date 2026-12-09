@@ -6,7 +6,7 @@
 % Template SOICT: 3–6 trang, 5 mục; mỗi đoạn 1 ý chính. Bản này nhắm ~3 trang.
 % Không đưa số liệu đo vào chương này (để dành Chương 2/5).
 % Người học cần: đọc kỹ, sửa theo giọng mình, bảo vệ được từng câu.
-% Dòng "% DỰ KIẾN" = nội dung chưa làm xong → rà lại khi hoàn thành M4/M5.
+% Mục "Đóng góp của đồ án" tạm bỏ: chỉ thêm khi đã có kết quả PA1.
 % =====================================================================
 
 \section{Đặt vấn đề}
@@ -35,25 +35,9 @@ Mục tiêu của đồ án là chuyển lệnh mở rộng Ascon-p của Steine
 
 Ứng với ba hạn chế trên, đồ án (i) cài đặt thuật toán đúng chuẩn mới, kiểm tra bằng bộ vector kiểm tra chuẩn (Known Answer Test -- KAT) và điều chỉnh khối tính toán theo thứ tự byte mới; (ii) xây dựng hệ thống trên chip tối giản gồm lõi CV32E40P và bộ nhớ BRAM trên FPGA, so sánh phương án C thuần (PA0) với phương án có lệnh mở rộng (PA1); (iii) tập trung vào chi tiết tích hợp lệnh vào bộ giải mã, tập thanh ghi và tầng thực thi của lõi. Kết quả được đánh giá qua số chu kỳ trên mỗi byte, hệ số tăng tốc, tỉ lệ tăng tài nguyên FPGA và tần số tối đa.
 
-% DỰ KIẾN: thêm 1 câu về hướng mở rộng (E1/E2/E3) khi đã chốt (22–25/12).
-
-\section{Đóng góp của đồ án}
-\label{sec:donggop}
-
-Đồ án có ba đóng góp chính như sau:
-\begin{enumerate}
-    \item Xây dựng hệ thống trên chip dựa trên lõi CV32E40P trên PYNQ-Z2 cùng phương pháp đo số chu kỳ, và cài đặt Ascon-AEAD128 bằng C đúng chuẩn SP 800-232 làm mốc đối chứng.
-    % DỰ KIẾN (M3–M4):
-    \item Tích hợp lệnh mở rộng Ascon-p vào lõi CV32E40P theo chuẩn SP 800-232.
-    % DỰ KIẾN (M4–M5):
-    \item Đánh giá hiệu năng và chi phí phần cứng của giải pháp trên FPGA, đối chiếu với kết quả đã công bố.
-\end{enumerate}
-
 \section{Bố cục đồ án}
 \label{sec:bocuc}
 
 Phần còn lại của đồ án được tổ chức như sau. Chương 2 trình bày nền tảng lý thuyết về Ascon-AEAD128, kiến trúc tập lệnh RISC-V và lõi CV32E40P. Chương 3 trình bày giải pháp đề xuất, gồm kiến trúc hệ thống trên chip và thiết kế lệnh Ascon-p. Chương 4 phân tích lý thuyết số chu kỳ và ảnh hưởng của lệnh mới tới đường ống của lõi. Chương 5 trình bày kết quả thực nghiệm và so sánh với nghiên cứu trước. Chương 6 tổng kết đồ án và đề xuất hướng phát triển.
-
-% Tên chương theo template SOICT – có thể đổi sau khi hỏi thầy (câu 3 báo cáo tuần 08/12).
 
 \end{document}

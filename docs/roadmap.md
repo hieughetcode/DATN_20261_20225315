@@ -95,6 +95,8 @@ Bài (2) đại diện trường phái ngược lại: lệnh stateless, state n
 
 Mặc định chọn E2 (ít rủi ro, khoảng 2 ngày); nếu MVP xong trước 18/12 thì có thể chọn E1. Phần mở rộng bắt buộc, gồm 2 bậc: bậc 1 là một hướng ở bảng trên, tự đánh giá lại; bậc 2 (nếu xong bậc 1) là hướng tự nghĩ, so sánh với bài báo.
 
+**Chốt 09/12: nhắm mức cao = MVP + E2 + E1** (≈ 120 h; mức tối đa thêm E3 + hướng tự nghĩ ≈ 160 h, không kịp). Điểm rẽ T6 18/12: PA1 đúng 1089 KAT TRÊN KIT → làm E2 (19–20/12) rồi E1 (21–25/12); chưa đạt → 19–20/12 sửa PA1, 21–23/12 E2, bỏ E1. Đến 26/12 dồn giờ cho sản phẩm (đóng băng code); quyển chỉ ghi mục ngắn sau mỗi mốc, viết hoàn chỉnh 27/12 – 12/1.
+
 ## Lịch theo giai đoạn và các mốc kiểm tra
 
 Mỗi tuần có một mốc đo được bằng mắt (mô phỏng chạy, KAT đúng, có số liệu). Trượt mốc nào thì xử lý ngay theo bảng rủi ro, không để dồn sang tuần sau. Lịch dưới đây đã chỉnh ngày 26/11 theo tốc độ thực tế: khoảng 5 ngày làm việc mỗi tuần, mỗi chủ đề học nền mất khoảng 1 ngày. Mốc 27/12 giữ nguyên, 26/12 là ngày dự phòng.
