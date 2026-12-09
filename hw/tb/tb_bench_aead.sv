@@ -38,7 +38,7 @@ module tb_bench_aead;
 
         fork
             wait (result_o == 32'h600D600D || result_o[31:20] == 12'hBAD);
-            repeat (3000000) @(posedge clk_i);
+            repeat (20000000) @(posedge clk_i);
         join_any
 
         if (result_o == 32'h600D600D)

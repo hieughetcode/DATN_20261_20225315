@@ -58,3 +58,18 @@ Mọi số liệu chỉ ghi ở đây; nhật ký và CONTEXT chỉ tham chiếu
 - Giải mã 1536 B = 181 855 chu kỳ (118,4 c/B), chậm hơn mã hoá (180 199) ~0,9%. Ô 1–6 mã hoá không đổi sau khi thêm hàm giải mã.
 - KIT PYNQ-Z2 (08/12, đọc VIO): ô 0 = 600D600D, ô 1–7 = 1313/1A49/2FAF/8547/1DBA7/2BFE7/2C65F → TRÙNG KHÍT XSim từng chu kỳ (BRAM không chờ). LED 1101.
 - KIT, bench đủ 1089 KAT (08/12): ô 0 = 600D600D, CRC-32 = A9EC2C35 (khớp file KAT) → mã hoá + giải mã + từ chối tag sai 1089/1089 TRÊN KIT. Mã hoá 0/64/256/1024/1536 B không đổi; giải mã 1536 B = 2C660 = 181 856 (+1 so với bản bench trước: binary khác → căn lệnh/nhánh quanh lần đo khác, không phải lệch kit–XSim).
+
+## PA1 bản 1 – AEAD C + ascon_p bằng lệnh asconp (sw/asconp/ascon_aead_isa.c, -O2; 09/12, XSim tb_bench_aead)
+Lõi: decoder + regfile cổng 320 bit + ascon_round trong id_stage (tính ở chu kỳ EX). ascon_p: nạp s[5] vào a2–a7, t3–t6 → 8/12 lệnh asconp (nop trước/sau) → cất lại s[5]. Phần AEAD giống hệt PA0.
+Đúng: bench đủ 1089 KAT → ô 0 = 600D600D, CRC-32 = A9EC2C35 (mã hoá + giải mã + từ chối tag sai 1089/1089, XSim). Bench tổng ≈ 9,74 triệu chu kỳ (PA0 ≈ 40 triệu). text 4874 B.
+
+| Độ dài (AD = 0) | PA0 (chu kỳ) | PA1 bản 1 (chu kỳ) | Tăng tốc | PA0 c/B | PA1 c/B |
+| --- | --- | --- | --- | --- | --- |
+| 0 B | 4 883 | 1 012 | 4,83× | – | – |
+| 64 B | 12 207 | 3 138 | 3,89× | 190,7 | 49,0 |
+| 256 B | 34 119 | 9 450 | 3,61× | 133,3 | 36,9 |
+| 1024 B | 121 767 | 34 698 | 3,51× | 118,9 | 33,9 |
+| 1536 B | 180 199 | 51 530 | 3,50× | 117,3 | 33,5 |
+| Giải mã 1536 B | 181 856 | 55 094 | 3,30× | 118,4 | 35,9 |
+
+- Mỗi khối 16 B (1536 B): PA0 ≈ 1 826 chu kỳ, PA1 ≈ 526 chu kỳ; trong đó p8 bằng lệnh ≈ 60 (8 asconp + 20 lw/sw + nop) → ≈ 466 chu kỳ là "keo" C (load_le/store_le từng byte, dịch 64 bit trên RV32) → NÚT CỔ CHAI (Amdahl). Bài (1) dự kiến ≈ 23 chu kỳ/khối nhờ assembly giữ state trong thanh ghi → bản 2 cần tối ưu keo.
