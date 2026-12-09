@@ -59,7 +59,12 @@ module cv32e40p_register_file #(
     // Write port W2
     input logic [ADDR_WIDTH-1:0] waddr_b_i,
     input logic [DATA_WIDTH-1:0] wdata_b_i,
-    input logic                  we_b_i
+    input logic                  we_b_i,
+
+    // Ascon-p (PA1): state 320 bit = 10 thanh ghi x12-x17, x28-x31
+    output  logic [4:0][63:0] ascon_state_o,    // đọc: luôn nối 10 thanh ghi
+    input   logic [4:0][63:0] ascon_state_i,    // state mới từ ascon_round
+    input   logic             ascon_we_i        // ghi 10 thanh ghi cùng lúc
 );
 
   // number of integer registers
@@ -89,6 +94,30 @@ module cv32e40p_register_file #(
   assign rdata_a_o = raddr_a_i[5] ? mem_fp[raddr_a_i[4:0]] : mem[raddr_a_i[4:0]];
   assign rdata_b_o = raddr_b_i[5] ? mem_fp[raddr_b_i[4:0]] : mem[raddr_b_i[4:0]];
   assign rdata_c_o = raddr_c_i[5] ? mem_fp[raddr_c_i[4:0]] : mem[raddr_c_i[4:0]];
+
+  // Ascon-p: mỗi lane 64 bit = {thanh ghi lẻ nhận nửa cao, thanh ghi chẵn nhận nửa thấp}
+  assign ascon_state_o[0] = {mem[13], mem[12]};     // a3:a2
+  assign ascon_state_o[1] = {mem[15], mem[14]};     // a5:a4
+  assign ascon_state_o[2] = {mem[17], mem[16]};     // a7:a6
+  assign ascon_state_o[3] = {mem[29], mem[28]};     // t4:t3
+  assign ascon_state_o[4] = {mem[31], mem[30]};     // t6:t5
+
+  // Ascon-p: dữ liệu ghi cho từng thanh ghi + mặt nạ 10 thanh ghi state
+  logic [31:0][31:0] ascon_wdata;
+  logic [31:0]       ascon_we_dec;
+  
+
+  always_comb begin
+    ascon_wdata     = '0;
+    ascon_wdata[12] = ascon_state_i[0][31:0];  ascon_wdata[13] = ascon_state_i[0][63:32];
+    ascon_wdata[14] = ascon_state_i[1][31:0];  ascon_wdata[15] = ascon_state_i[1][63:32];
+    ascon_wdata[16] = ascon_state_i[2][31:0];  ascon_wdata[17] = ascon_state_i[2][63:32];
+    ascon_wdata[28] = ascon_state_i[3][31:0];  ascon_wdata[29] = ascon_state_i[3][63:32];
+    ascon_wdata[30] = ascon_state_i[4][31:0];  ascon_wdata[31] = ascon_state_i[4][63:32];
+  end
+
+  // bit i = 1 nghĩa là thanh ghi xi thuộc state: x12–x17 (0x0003_F000), x28–x31 (0xF000_0000)
+  assign ascon_we_dec = ascon_we_i ? 32'hF003_F000 : 32'h0;
 
   //-----------------------------------------------------------------------------
   //-- WRITE : Write Address Decoder (WAD), combinatorial process
@@ -130,7 +159,9 @@ module cv32e40p_register_file #(
         if (rst_n == 1'b0) begin
           mem[i] <= 32'b0;
         end else begin
-          if (we_b_dec[i] == 1'b1) mem[i] <= wdata_b_i;
+          //Ascon-p ưu tiên
+          if (ascon_we_dec[i] == 1'b1) mem[i] <= ascon_wdata[i];
+          else if (we_b_dec[i] == 1'b1) mem[i] <= wdata_b_i;
           else if (we_a_dec[i] == 1'b1) mem[i] <= wdata_a_i;
         end
       end
