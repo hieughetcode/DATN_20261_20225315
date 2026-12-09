@@ -352,6 +352,16 @@ module cv32e40p_id_stage
 
   // ALU Control
   logic alu_en;
+  // Ascon-p (PA1)
+  logic             ascon_en_id;      // decoder: lệnh ở ID là asconp
+  logic [7:0]       ascon_rc_id;      // decoder: hằng số vòng
+  logic             ascon_en_ex;      // phiếu ID/EX: lệnh ở EX là asconp
+  logic [7:0]       ascon_rc_ex;      // phiếu ID/EX: hằng số vòng
+  logic [4:0][63:0] ascon_state_rf;   // state lấy từ tủ (register file)
+  logic [4:0][63:0] ascon_state_new;  // state sau 1 vòng
+  logic             ascon_we;         // nút "cất" state mới
+
+
   alu_opcode_e alu_operator;
   logic [2:0] alu_op_a_mux_sel;
   logic [2:0] alu_op_b_mux_sel;
@@ -959,8 +969,22 @@ module cv32e40p_id_stage
       // Write port b
       .waddr_b_i(regfile_alu_waddr_fw_i),
       .wdata_b_i(regfile_alu_wdata_fw_i),
-      .we_b_i   (regfile_alu_we_fw_power_i)
+      .we_b_i   (regfile_alu_we_fw_power_i),
+
+      // Ascon-p (PA1)
+      .ascon_state_o(ascon_state_rf),
+      .ascon_state_i(ascon_state_new),
+      .ascon_we_i   (ascon_we)
   );
+
+  // Ascon-p (PA1): tính 1 vòng ở chu kỳ EX, cất lại Đúng 1 lần khi lệnh rời EX
+  ascon_round ascon_round_i (
+      .s_i(ascon_state_rf),    // lấy state từ tủ
+      .c_i(ascon_rc_ex),       // hằng số vòng trên phiếu
+      .s_o(ascon_state_new)    // state mới -> cửa cất của tủ
+  );
+
+  assign ascon_we = ascon_en_ex & ex_ready_i;   // lệnh ở EX là asconp VÀ đang rời EX
 
 
   ///////////////////////////////////////////////
@@ -1098,7 +1122,12 @@ module cv32e40p_id_stage
       .ctrl_transfer_target_mux_sel_o(ctrl_transfer_target_mux_sel),
 
       // HPM related control signals
-      .mcounteren_i(mcounteren_i)
+      .mcounteren_i(mcounteren_i),
+
+      // Ascon-p (PA1)
+      .ascon_en_o    (ascon_en_id),
+      .ascon_rounds_o(),               // E2 mới dùng
+      .ascon_rc_o    (ascon_rc_id)
 
   );
 
@@ -1489,6 +1518,10 @@ module cv32e40p_id_stage
 
       branch_in_ex_o         <= 1'b0;
 
+      //Ascon-p (PA1)
+      ascon_en_ex            <= 1'b0;
+      ascon_rc_ex            <= 8'h0;
+
     end else if (data_misaligned_i) begin
       // misaligned data access case
       if (ex_ready_i) begin  // misaligned access case, only unstall alu operands
@@ -1596,6 +1629,9 @@ module cv32e40p_id_stage
         end
 
         branch_in_ex_o <= ctrl_transfer_insn_in_id == BRANCH_COND;
+        // Ascon-p (PA1)
+        ascon_en_ex <= ascon_en_id;
+        ascon_rc_ex <= ascon_rc_id;
       end else if (ex_ready_i) begin
         // EX stage is ready but we don't have a new instruction for it,
         // so we set all write enables to 0, but unstall the pipe
@@ -1619,6 +1655,9 @@ module cv32e40p_id_stage
         alu_operator_ex_o    <= ALU_SLTU;
 
         mult_en_ex_o         <= 1'b0;
+
+        //Ascon-p (PA1)
+        ascon_en_ex          <= 1'b0;
 
         alu_en_ex_o          <= 1'b1;
 
