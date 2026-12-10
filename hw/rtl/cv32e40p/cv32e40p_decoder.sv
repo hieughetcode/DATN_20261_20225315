@@ -158,7 +158,12 @@ module cv32e40p_decoder
   output logic [1:0]  ctrl_transfer_target_mux_sel_o,        // jump target selection
 
   // HPM related control signals
-  input  logic [31:0] mcounteren_i
+  input  logic [31:0] mcounteren_i,
+
+  // Ascon-p (PA1, bài 1): lệnh asconp = opcode 0x0B, funct3 = 3
+  output logic          ascon_en_o,       // lệnh asconp
+  output logic  [2:0]   ascon_rounds_o,   // instr[30:28]: số vòng - 1
+  output logic  [7:0]   ascon_rc_o        // Hằng số vòng
 );
 
   // write enable/request control
@@ -175,6 +180,8 @@ module cv32e40p_decoder
   logic       mult_int_en;
   logic       mult_dot_en;
   logic       apu_en;
+  // Bổ sung biến nội bộ ascon_en
+  logic       ascon_en;
 
   // this instruction needs floating-point rounding-mode verification
   logic check_fprm;
@@ -264,6 +271,8 @@ module cv32e40p_decoder
     atop_o                         = 6'b000000;
 
     illegal_insn_o                 = 1'b0;
+    // Thêm lệnh ascon cho giá trị mặc định
+    ascon_en                       = 1'b0;
     ebrk_insn_o                    = 1'b0;
     ecall_insn_o                   = 1'b0;
     wfi_o                          = 1'b0;
@@ -1623,6 +1632,9 @@ module cv32e40p_decoder
           end else begin                       // cv.bneimm
             alu_operator_o      = ALU_NE;
           end
+        // Thêm lệnh ascon (PA1)
+        end else if (instr_rdata_i[14:12] == 3'b011) begin
+          ascon_en = 1'b1;
         end else begin
           illegal_insn_o = 1'b1;
         end
@@ -3007,5 +3019,10 @@ module cv32e40p_decoder
 
   assign ctrl_transfer_insn_in_dec_o  = ctrl_transfer_insn;
   assign regfile_alu_we_dec_o         = regfile_alu_we;
+
+  // Thêm lệnh Ascon (PA1)
+  assign ascon_en_o     = (deassert_we_i) ? 1'b0 : ascon_en;
+  assign ascon_rounds_o = instr_rdata_i[30:28];
+  assign ascon_rc_o     = instr_rdata_i[27:20];
 
 endmodule // cv32e40p_decoder
