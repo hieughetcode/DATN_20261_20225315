@@ -13,6 +13,7 @@ Lập 09/12/2026. Thứ tự ưu tiên: A4, A5 → A1 → A8 → A3, A2, A6.
 | A2  | sw/tests/kat_check_pc.c – kiểm 3 chiều                                 | [ ]  | [ ]                | [ ]           |
 | A6  | IP VIO + Tcl (create_ip vio_0)                                         | [ ]  | [ ]                | –             |
 | A7  | hw/tb/tb_bench_aead.sv – in O1..O7                                     | [ ]  | –                  | –             |
+| A9  | sw/asconp/ascon_aead_asm.c – absorb/encrypt/decrypt_blocks (asm)       | [ ]  | [ ]                | [ ]           |
 
 ## Kiến thức đi kèm và câu thầy có thể hỏi
 
@@ -57,3 +58,11 @@ Lập 09/12/2026. Thứ tự ưu tiên: A4, A5 → A1 → A8 → A3, A2, A6.
 **A6 – VIO**
 - VIO đọc tín hiệu trong FPGA qua JTAG; debug hub; file .ltx để Hardware Manager biết tên probe.
 - Tài nguyên VIO là đồ nghề đo → không tính vào % tăng của lõi (mốc cpu_i 4238 LUT / 2062 FF).
+
+**A9 – vòng lặp asm bản 2b (10/12)**
+- Amdahl: bản 1 mỗi khối 16 B ≈ 526 chu kỳ, asconp chỉ ≈ 8 → phần C bao quanh mới là chỗ chậm.
+- State giữ nguyên trong 10 thanh ghi suốt vòng lặp; lw/sw 4 byte (little-endian, không đảo byte).
+- Ràng buộc inline asm: "+r" (đọc và sửa), "=&r" early-clobber (không trùng thanh ghi đầu vào), "memory".
+- Nhãn cục bộ `1:` / `1b`; vòng asm chạy ≥ 1 lần nên cần `if (nb)`.
+- Hazard: lệnh ngay sau asconp là bne (không đọc state); nop khi thoát khối asm.
+- Hỏi: "Sao bản 1 chỉ 3,5×?", "Giải mã sao phải có biến x?"

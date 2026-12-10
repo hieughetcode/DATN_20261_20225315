@@ -13,6 +13,7 @@ Mọi số liệu chỉ ghi ở đây; nhật ký và CONTEXT chỉ tham chiếu
 | 06/12 | Lõi riêng (cpu_i, cv32e40p_top), post-impl – MỐC LÕI GỐC             | 4238 | 2062 | 0     | 0    | 5   | 25 MHz | –        | report_utilization -hierarchical (chạy lại impl, tổng hệ thống khớp 29/11: 4293/2101/8/5). Phần SoC còn lại: 55 LUT, 39 FF (32 FF thanh ghi KQ), 8 BRAM. Lõi ≈ 99% LUT/FF. % tăng khi thêm Ascon = (LUT lõi mới − 4238)/4238. WNS là của cả hệ thống → xem dòng 29/11 |
 | 08/12 | Hệ thống + 8 ô KQ + VIO (8×32 bit) + debug hub, post-impl – MỐC HỆ THỐNG CÓ VIO | 5648 | 4602 | 0 | 8 | 5 | 25 MHz | 19,031 | WHS 0,048; 0 failing; Fmax ≈ 1/(40 − 19,031) ≈ 47,7 MHz. +1 355 LUT / +2 501 FF so với 29/11 là đồ nghề đo (VIO, debug hub, 224 FF ô KQ) – KHÔNG tính vào lõi; % tăng PA1 vẫn lấy riêng cpu_i (mốc 4238/2062). Synth: 4398 LUT, 2324 FF |
 | 09/12 | Như 08/12 + locked_once (sửa reset, 3 FF), đã gỡ mạch chẩn đoán, post-impl – MỐC HỆ THỐNG CÓ VIO (DÙNG SỐ NÀY) | 5651 | 4605 | 0 | 8 | 5 | 25 MHz | 19,615 | WHS 0,058; TNS/THS 0; Fmax ≈ 1/(40 − 19,615) ≈ 49,1 MHz. +3 FF = lock_sync[1:0] + locked_once. WNS dao động 19,0–19,6 giữa các lần impl (đặt/đi dây khác). Synth: 4398 LUT, 2327 FF. 4 CW TIMING-17/27: create_clock 125 MHz trong xdc đang comment → sửa ở lần build sau. VIO kit: 8 ô trùng 08/12 |
+| 10/12 | PA1 (lõi + lệnh asconp: decoder, regfile 320 bit, ascon_round trong id_stage) + VIO, post-impl – firmware bench PA1 bản 1 | 6355 | 4616 | 0 | 8 | 5 | 25 MHz | 19,860 | WHS 0,049; Fmax ≈ 1/(40 − 19,860) ≈ 49,7 MHz (không giảm → đường găng KHÔNG qua khối Ascon ở 25 MHz). Hierarchical: **cpu_i 5014 LUT / 2073 FF → +776 LUT (+18,3%), +11 FF (+0,53%) so với mốc 4238/2062**; DSP 5 không đổi. id_stage_i 3836 LUT, register_file_i 2950 LUT (ascon_round bị Vivado gộp vào regfile, không còn dòng riêng). Synth 5105 LUT / 2338 FF. 4 CW TIMING-17/27 cũ. vivado/util_pa1.txt |
 
 ## Phân tích lệnh: 1 round Ascon-p bằng C (sw/baseline/ascon_round.c, GCC 15.2 -O2, rv32imc)
 | Ngày  | Nhóm               | Lệnh                     | Số lệnh | Ghi chú                                                                                   |
@@ -73,3 +74,23 @@ Lõi: decoder + regfile cổng 320 bit + ascon_round trong id_stage (tính ở c
 | Giải mã 1536 B | 181 856 | 55 094 | 3,30× | 118,4 | 35,9 |
 
 - Mỗi khối 16 B (1536 B): PA0 ≈ 1 826 chu kỳ, PA1 ≈ 526 chu kỳ; trong đó p8 bằng lệnh ≈ 60 (8 asconp + 20 lw/sw + nop) → ≈ 466 chu kỳ là "keo" C (load_le/store_le từng byte, dịch 64 bit trên RV32) → NÚT CỔ CHAI (Amdahl). Bài (1) dự kiến ≈ 23 chu kỳ/khối nhờ assembly giữ state trong thanh ghi → bản 2 cần tối ưu keo.
+
+- KIT PYNQ-Z2 (10/12, VIO): ô 0 = 600D600D, ô 1 = A9EC2C35, ô 2–7 = 3F4/C42/24EA/878A/C94A/D736 → TRÙNG KHÍT XSim → PA1 bản 1 đúng 1089 KAT TRÊN KIT.
+
+## PA1 bản 2b – vòng lặp khối 16 B bằng hợp ngữ (sw/asconp/ascon_aead_asm.c, -O2; 10/12, XSim tb_bench_aead)
+absorb_blocks / encrypt_blocks / decrypt_blocks: state giữ trong a2–a7, t3–t6 suốt vòng lặp; lw/sw 4 byte (little-endian); 8 asconp/khối; nop khi thoát. Phần khởi tạo, khối cuối, kết thúc giống bản 1.
+Đúng: ô 0 = 600D600D, CRC-32 = A9EC2C35 → 1089/1089 KAT (mã hoá + giải mã + từ chối tag sai, XSim). Thời gian mô phỏng 82 106 855 ns (≈ 8,2 triệu chu kỳ, phần lớn là 1089 KAT ngắn + CRC từng bit).
+
+| Độ dài (AD = 0) | PA0 -O2 | PA1 bản 1 | PA1 bản 2b | Tăng tốc vs PA0 -O2 | vs PA0 -O3 | vs bản 1 | c/B bản 2b |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 0 B | 4 883 | 1 012 | 1 013 | 4,82× | 4,19× | 1,00× | – |
+| 64 B | 12 207 | 3 138 | 1 127 | 10,83× | 8,79× | 2,78× | 17,61 |
+| 256 B | 34 119 | 9 450 | 1 439 | 23,71× | 18,66× | 6,57× | 5,62 |
+| 1024 B | 121 767 | 34 698 | 2 687 | 45,32× | 35,22× | 12,91× | 2,62 |
+| 1536 B | 180 199 | 51 530 | 3 519 | 51,21× | 39,73× | 14,64× | 2,29 |
+| Giải mã 1536 B | 181 856 | 55 094 | 3 823 | 47,57× | – | 14,41× | 2,49 |
+
+- long = (3 519 − 2 687) / 512 = 1,625 c/B → 26 chu kỳ/khối 16 B (bản 1: 526; PA0 -O2: ≈ 1 826).
+- So bài (1) (Ascon-128 v1.2, ASM + HW): 2,2 c/B @1536, 2,1 long; mình 2,29 @1536, 1,63 long (AEAD128: p8 cho 16 B, v1.2: p6 cho 8 B).
+- PA0 -O3 dùng số 07/12 (bench cũ 4 KAT, cùng hàm mã hoá); cần đo lại PA0 -O3 trên bench 1089 KAT để có cột giải mã.
+- 0 B: 1 013 (+1 so với bản 1) do binary khác → căn lệnh khác; phần khởi tạo/kết thúc không đổi.
