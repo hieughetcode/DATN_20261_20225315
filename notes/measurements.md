@@ -94,3 +94,4 @@ absorb_blocks / encrypt_blocks / decrypt_blocks: state giữ trong a2–a7, t3�
 - So bài (1) (Ascon-128 v1.2, ASM + HW): 2,2 c/B @1536, 2,1 long; mình 2,29 @1536, 1,63 long (AEAD128: p8 cho 16 B, v1.2: p6 cho 8 B).
 - PA0 -O3 dùng số 07/12 (bench cũ 4 KAT, cùng hàm mã hoá); cần đo lại PA0 -O3 trên bench 1089 KAT để có cột giải mã.
 - 0 B: 1 013 (+1 so với bản 1) do binary khác → căn lệnh khác; phần khởi tạo/kết thúc không đổi.
+- KIT PYNQ-Z2 (10/12, VIO): 600D600D, A9EC2C35, 3F5/467/59F/A7F/DBF/EEF → TRÙNG KHÍT XSim → PA1 bản 2b đúng 1089 KAT TRÊN KIT (M4). Build lại (synth 21:07): 6 355 LUT / 4 616 FF tổng, WNS 19,860, WHS 0,049, TNS/THS/TPWS 0 → giống hệt bản 1 (phần cứng không đổi, chỉ đổi nội dung BRAM).
