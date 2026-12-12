@@ -54,6 +54,7 @@ static void absorb_blocks(uint64_t s[5], const uint8_t *a, size_t nb)
     const uint8_t *end = a + 16 * nb;
     uint32_t w0, w1, w2, w3;
     asm volatile(
+        ".balign 4\n"   /* đầu vòng thẳng hàng 4 byte: tránh +1 chu kỳ khi nhảy về lệnh 32 bit lệch 2 byte */
         "1:\n\t"
         "lw   %[w0], 0(%[a])\n\t"
         "lw   %[w1], 4(%[a])\n\t"
@@ -80,6 +81,7 @@ static void encrypt_blocks(uint64_t s[5], uint8_t *c, const uint8_t *p, size_t n
     const uint8_t *end = p + 16 * nb;
     uint32_t w0, w1, w2, w3;
     asm volatile(
+        ".balign 4\n"   /* đầu vòng thẳng hàng 4 byte: tránh +1 chu kỳ khi nhảy về lệnh 32 bit lệch 2 byte */
         "1:\n\t"
         "lw   %[w0], 0(%[p])\n\t"
         "lw   %[w1], 4(%[p])\n\t"
@@ -111,6 +113,7 @@ static void decrypt_blocks(uint64_t s[5], uint8_t *p, const uint8_t *c, size_t n
     const uint8_t *end = c + 16 * nb;
     uint32_t w0, w1, w2, w3, x;
     asm volatile(
+        ".balign 4\n"   /* đầu vòng thẳng hàng 4 byte: tránh +1 chu kỳ khi nhảy về lệnh 32 bit lệch 2 byte */
         "1:\n\t"
         "lw   %[w0], 0(%[c])\n\t"
         "lw   %[w1], 4(%[c])\n\t"

@@ -1,0 +1,62 @@
+\documentclass[../DoAn.tex]{subfiles}
+\begin{document}
+
+% NHÁP mentor 12/12/2026 – Chương 6 (kết luận và hướng phát triển).
+% Bám template SOICT: 6.1 Kết luận (gồm cả vấn đề còn tồn đọng), 6.2 Hướng phát triển.
+% Số liệu lấy từ Chương 5 (notes/measurements.md), không đưa số mới.
+
+\section{Kết luận}
+\label{sec:conclusion}
+
+% ---------------------------------------------------------------------
+\subsection{Kết quả đạt được}
+\label{subsec:concl-results}
+
+% Đ1: nhắc lại bài toán + cách giải
+Đồ án đặt ra bài toán tăng tốc Ascon-AEAD128 theo chuẩn SP 800-232 trên bộ xử lý RISC-V 32 bit. Trên lõi 32 bit, mỗi từ 64 bit của trạng thái Ascon phải tách thành hai thanh ghi, nên hoán vị Ascon-p tốn nhiều lệnh. Đồ án giải quyết bài toán bằng cách thêm vào lõi CV32E40P lệnh \texttt{asconp}, thực hiện một vòng hoán vị trên trạng thái 320 bit nằm cố định trong mười thanh ghi.
+
+% Đ2: phần cứng
+Về phần cứng, đồ án đã xây dựng một SoC tối giản trên kit PYNQ-Z2, gồm lõi CV32E40P, bộ nhớ 32~KB và tám thanh ghi kết quả đọc được qua VIO. Lệnh mới được tích hợp bằng cách sửa ba tệp của lõi: bộ giải mã, tầng giải mã và tập thanh ghi. Lệnh dùng vùng mã custom-0 và tận dụng cơ chế dừng, xóa đường ống sẵn có, nên không cần thêm bộ điều khiển riêng.
+
+% Đ3: phần mềm
+Về phần mềm, đồ án đã xây dựng ba phiên bản Ascon-AEAD128: PA0 viết hoàn toàn bằng C làm mốc so sánh, PA1 bản 1 chỉ thay hoán vị bằng lệnh mới, và PA1 bản 2 viết các vòng lặp xử lý khối bằng hợp ngữ. Đồ án cũng xác định ba trường hợp xung đột dữ liệu giữa lệnh mới và các lệnh khác, và đưa ra quy tắc viết mã để tránh các xung đột này.
+
+% Đ4: kết quả đo
+Cả ba phiên bản đều đúng với toàn bộ 1~089 vectơ kiểm thử chuẩn trên cả mô phỏng và kit, gồm mã hóa, giải mã và từ chối thẻ sai. Bản mã của các thông điệp dài đến 1~536 byte cũng khớp với kết quả của PA0. Với thông điệp 1~536 byte, PA1 bản 2 mã hóa trong 3~418 chu kỳ, tức 2,23 chu kỳ mỗi byte, nhanh hơn PA0 52,72 lần ở cùng mức tối ưu. Chi phí phần cứng là 704 LUT và 11 FF, tương đương 16,6\% LUT và 0,53\% FF của lõi gốc. Tần số tối đa của hệ thống không giảm. Kết quả hiệu năng với thông điệp dài tương đương công trình của Steinegger và Primas \cite{steinegger2020}, trong khi đồ án áp dụng cho chuẩn SP 800-232 trên lõi CV32E40P và FPGA.
+
+% Đ5: bài học Amdahl
+Kết quả của PA1 bản 1 cho thấy việc chỉ tăng tốc hoán vị là chưa đủ. Khi hoán vị đã chạy bằng phần cứng, phần mã C đọc ghi dữ liệu theo từng byte chiếm khoảng 466 trong 526 chu kỳ của mỗi khối. Chỉ khi viết lại phần này bằng hợp ngữ, như ở PA1 bản 2, lệnh mở rộng mới phát huy được hiệu quả.
+
+% ---------------------------------------------------------------------
+\subsection{Hạn chế}
+\label{subsec:concl-limits}
+
+% Đ1: kiểm chứng
+Đồ án còn một số hạn chế. Thứ nhất, bộ vectơ kiểm thử chuẩn chỉ gồm thông điệp dài tối đa 32 byte. Với thông điệp dài hơn, đáp án là kết quả của PA0 chứ không phải vectơ chuẩn được công bố. Các thông điệp dài và các phép đo hiệu năng cũng chỉ dùng dữ liệu liên kết rỗng.
+
+% Đ2: hiệu năng thông điệp ngắn
+Thứ hai, phần khởi tạo, khối cuối và kết thúc vẫn viết bằng C, tốn khoảng 1~007 chu kỳ cố định cho mỗi thông điệp. Vì vậy, với thông điệp 64 byte, PA1 bản 2 chỉ đạt 17,47 chu kỳ mỗi byte, chậm hơn đáng kể so với kết quả của Steinegger và Primas.
+
+% Đ3: xung đột do phần mềm
+Thứ ba, lõi không tự phát hiện xung đột dữ liệu liên quan đến lệnh \texttt{asconp}. Tính đúng đắn phụ thuộc vào việc người lập trình tuân thủ quy tắc chèn lệnh ở đầu và cuối mỗi khối hợp ngữ. Lệnh mới cũng chỉ dùng được qua hợp ngữ nội tuyến, chưa được trình biên dịch hỗ trợ.
+
+% Đ4: đánh giá
+Thứ tư, mốc tài nguyên của lõi gốc được đo trong một cấu hình hệ thống khác, nên mức tăng LUT chỉ xác định được trong khoảng 16,6\% đến 18,3\%. Đồ án cũng chưa đo công suất tiêu thụ và chưa so sánh với hướng mở rộng tập lệnh không giữ trạng thái trên cùng một lõi.
+
+% =====================================================================
+\section{Hướng phát triển trong tương lai}
+\label{sec:future}
+
+% Đ1: chuyển nốt phần cố định sang hợp ngữ
+Hướng phát triển trực tiếp nhất là viết phần khởi tạo, khối cuối và kết thúc bằng hợp ngữ, như cách Steinegger và Primas viết toàn bộ chế độ hoạt động \cite{steinegger2020}. Việc này giảm phần chi phí cố định, vốn chiếm phần lớn thời gian khi thông điệp ngắn. Đây là trường hợp phổ biến trong các ứng dụng IoT.
+
+% Đ2: phần cứng – interlock, nhiều vòng/lệnh
+Về phần cứng, có thể bổ sung mạch phát hiện xung đột cho lệnh \texttt{asconp}, để lõi tự dừng đường ống thay vì dựa vào quy tắc phần mềm. Một hướng khác là cho mỗi lệnh thực hiện nhiều vòng hoán vị, đổi số chu kỳ lấy diện tích mạch và độ dài đường găng; phần dư thời gian của hệ thống ở 25~MHz cho phép đánh giá hướng này.
+
+% Đ3: các thuật toán khác dùng chung hoán vị
+Chuẩn SP 800-232 còn định nghĩa hàm băm Ascon-Hash256 và các hàm XOF Ascon-XOF128, Ascon-CXOF128, cùng dùng hoán vị Ascon-p \cite{sp800232}. Lệnh \texttt{asconp} có thể dùng lại cho các hàm này mà không cần sửa phần cứng; việc còn lại là xây dựng và đánh giá phần mềm tương ứng.
+
+% Đ4: đánh giá đầy đủ hơn
+Về đánh giá, cần đo lại mốc tài nguyên của lõi gốc trong cùng cấu hình hệ thống, đo công suất tiêu thụ, và mở rộng phép đo với dữ liệu liên kết khác rỗng. Ngoài ra, có thể cài đặt hướng mở rộng tập lệnh không giữ trạng thái của Cheng và cộng sự \cite{cheng2023} trên cùng lõi CV32E40P. So sánh này sẽ làm rõ sự đánh đổi giữa hiệu năng, diện tích và mức độ can thiệp vào lõi của hai hướng.
+
+\end{document}

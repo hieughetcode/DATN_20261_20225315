@@ -1,0 +1,309 @@
+\documentclass[../DoAn.tex]{subfiles}
+\begin{document}
+
+% NHÁP mentor 12/12/2026 – Chương 2, bám khung mục lục mẫu (2.1 RISC-V, 2.2 các mức dùng
+% lệnh tùy biến, 2.3 Ascon-AEAD128, 2.4 đặc điểm triển khai và nhu cầu tăng tốc, 2.5 công trình
+% liên quan). Nguồn: SP 800-232 (Mục 1, 3, 4.1), Ascon v1.2, các bài trong ref/papers/.
+% Chỗ "% HÌNH" = người học tự vẽ (draw.io) rồi chèn \includegraphics.
+
+Chương~1 đã nêu bài toán tăng tốc Ascon-AEAD128 trên bộ xử lý RISC-V bằng phương pháp mở rộng tập lệnh. Chương này trình bày cơ sở để giải quyết bài toán đó. Mục~\ref{sec:riscv} giới thiệu kiến trúc tập lệnh RISC-V và cơ chế bổ sung lệnh tùy biến. Mục~\ref{sec:sw-levels} trình bày các cách phần mềm sử dụng lệnh tùy biến. Mục~\ref{sec:ascon} và Mục~\ref{sec:ascon-need} trình bày thuật toán Ascon-AEAD128 và phân tích vì sao hoán vị Ascon-p cần được tăng tốc. Mục~\ref{sec:related} khảo sát các công trình liên quan.
+
+% =====================================================================
+\section{Kiến trúc tập lệnh RISC-V}
+\label{sec:riscv}
+
+% ---------------------------------------------------------------------
+\subsection{Tập lệnh cơ sở RV32I và các phần mở rộng chuẩn}
+\label{subsec:rv32i}
+
+% Đ1: RISC-V là gì
+RISC-V là kiến trúc tập lệnh (Instruction Set Architecture -- ISA) mở và miễn phí bản quyền, được khởi xướng tại Đại học California, Berkeley vào năm 2010 \cite{survey}. Khác với x86 và ARM, bất kỳ tổ chức nào cũng có thể tự thiết kế bộ xử lý RISC-V mà không phải trả phí bản quyền. Đặc điểm quan trọng nhất của RISC-V là tính mô-đun: một bộ xử lý gồm một tập lệnh cơ sở bắt buộc, cộng thêm các phần mở rộng tùy chọn \cite{riscv_spec}.
+
+% Đ2: RV32I
+Tập lệnh cơ sở RV32I làm việc trên các thanh ghi 32 bit. Kiến trúc có 32 thanh ghi đa dụng, ký hiệu từ \texttt{x0} đến \texttt{x31}, trong đó \texttt{x0} luôn mang giá trị 0 \cite{riscv_spec}. RV32I chỉ gồm các lệnh số nguyên cơ bản: cộng, trừ, các phép logic, phép dịch bit, so sánh, rẽ nhánh, nhảy, nạp và lưu bộ nhớ. Tập lệnh này đủ để chạy chương trình C nhưng không có lệnh nhân, chia hay xoay bit.
+
+% Đ3: phần mở rộng chuẩn
+Các phần mở rộng chuẩn bổ sung chức năng theo nhu cầu. Phần mở rộng M bổ sung lệnh nhân và chia. Phần mở rộng C bổ sung các lệnh nén 16 bit để giảm kích thước mã. Phần mở rộng Zicsr bổ sung lệnh đọc và ghi các thanh ghi điều khiển và trạng thái (Control and Status Register -- CSR), trong đó có bộ đếm chu kỳ \texttt{mcycle} \cite{riscv_spec}. Tổ hợp RV32IMC kèm Zicsr là cấu hình được sử dụng trong đồ án. Lệnh xoay bit chỉ có trong các phần mở rộng thao tác bit như Zbb hoặc Zbkb \cite{gewehr2024}, vốn không có trên lõi được sử dụng.
+
+% ---------------------------------------------------------------------
+\subsection{Định dạng lệnh}
+\label{subsec:rv-format}
+
+% Đ1: 6 định dạng, các trường cố định
+Mọi lệnh RV32I dài 32 bit và thuộc một trong sáu định dạng R, I, S, B, U và J \cite{riscv_spec}. Các định dạng được thiết kế để những trường cùng ý nghĩa luôn nằm ở cùng vị trí bit, giúp bộ giải mã đơn giản. Bảy bit thấp \texttt{[6:0]} luôn là mã lệnh (opcode). Thanh ghi đích \texttt{rd} nằm ở bit \texttt{[11:7]}, thanh ghi nguồn \texttt{rs1} ở bit \texttt{[19:15]} và \texttt{rs2} ở bit \texttt{[24:20]}. Trường \texttt{funct3} ở bit \texttt{[14:12]} và \texttt{funct7} ở bit \texttt{[31:25]} phân biệt các lệnh có cùng mã lệnh.
+
+% Đ2: định dạng I – dùng cho lệnh asconp
+Định dạng I được dùng cho các lệnh có một thanh ghi nguồn và một hằng số, ví dụ \texttt{addi} hay \texttt{lw}. Hằng số 12 bit nằm ở bit \texttt{[31:20]} của lệnh (Bảng~\ref{tab:itype}). Lệnh mở rộng của đồ án sử dụng định dạng này, vì trường hằng số 12 bit đủ để mang các tham số của một vòng hoán vị (Mục~\ref{sec:ise-format}).
+
+\begin{table}[htbp]
+  \centering
+  \caption{Các trường của lệnh định dạng I trong RV32I}
+  \label{tab:itype}
+  \begin{tabular}{|c|c|c|c|c|}
+    \hline
+    \textbf{[31:20]} & \textbf{[19:15]} & \textbf{[14:12]} & \textbf{[11:7]} & \textbf{[6:0]} \\
+    \hline
+    imm[11:0] & rs1 & funct3 & rd & opcode \\
+    \hline
+  \end{tabular}
+\end{table}
+
+% ---------------------------------------------------------------------
+\subsection{Cơ chế mở rộng và vùng mã lệnh tùy biến}
+\label{subsec:rv-custom}
+
+% Đ1: vùng mã lệnh custom
+RISC-V hỗ trợ trực tiếp việc bổ sung lệnh riêng cho từng lĩnh vực ứng dụng \cite{survey}. Bảng mã lệnh của kiến trúc dành sẵn bốn mã lệnh cho lệnh tùy biến, gọi là custom-0 đến custom-3 \cite{riscv_spec}. Các chương trình chuẩn và trình biên dịch không bao giờ sinh ra các mã lệnh này. Vì vậy, một lệnh mới đặt trong vùng custom không xung đột với bất kỳ lệnh chuẩn nào, và lõi vẫn chạy đúng mọi chương trình viết cho tập lệnh gốc. Lệnh của đồ án dùng vùng custom-0, có mã lệnh \texttt{0001011} (\texttt{0x0B}).
+
+% Đ2: phân loại theo vị trí tích hợp
+Một lệnh mở rộng (Instruction Set Extension -- ISE) có thể được tích hợp vào lõi theo hai cách \cite{cheng2023}. Cách thứ nhất là tích hợp trong, trong đó khối tính toán mới nằm ngay trong đường ống, thường ở tầng thực thi, và dùng chung cơ chế chuyển tiếp dữ liệu của lõi. Cách thứ hai là tích hợp ngoài, trong đó khối tính toán nối với lõi qua một giao diện bộ đồng xử lý riêng. Cách tích hợp ngoài ít phải sửa lõi hơn nhưng có thêm độ trễ khi trao đổi toán hạng \cite{cheng2023}.
+
+% Đ3: phân loại theo trạng thái
+Lệnh mở rộng còn được phân loại theo cách lưu dữ liệu trung gian. Lệnh không trạng thái (stateless) tuân theo quy ước RISC: đọc tối đa hai thanh ghi nguồn và ghi một thanh ghi đích. Lệnh có trạng thái (stateful) đọc hoặc ghi một nhóm thanh ghi lớn hơn, có thể cố định trước. Cheng và cộng sự nhận xét rằng lệnh có trạng thái cho hiệu năng cao nhưng đòi hỏi tích hợp chặt với lõi, nên gần với một bộ đồng xử lý hơn là một lệnh RISC thông thường \cite{cheng2023}. Lệnh của đồ án thuộc loại tích hợp trong và có trạng thái.
+
+% =====================================================================
+\section{Các mức sử dụng lệnh tùy biến trong phần mềm}
+\label{sec:sw-levels}
+
+% Đ1: vấn đề
+Sau khi phần cứng hỗ trợ lệnh mới, chương trình cần một cách để phát ra mã máy của lệnh đó. Trình biên dịch chuẩn không biết lệnh tùy biến tồn tại. Có ba mức tích hợp lệnh vào phần mềm, khác nhau về công sức phát triển và mức độ tự động.
+
+% Đ2: mức 1 – inline asm + .insn
+Ở mức thứ nhất, lập trình viên chèn lệnh bằng hợp ngữ nội tuyến (inline assembly) trong mã C. Trình hợp dịch GNU cung cấp chỉ thị \texttt{.insn}, cho phép mã hóa một lệnh bất kỳ từ định dạng, mã lệnh và các trường của nó, kể cả khi trình hợp dịch không biết tên lệnh \cite{gnu_as}. Cách này không cần sửa trình biên dịch. Đổi lại, lập trình viên phải tự quản lý việc gán thanh ghi và thứ tự lệnh.
+
+% Đ3: mức 2 – intrinsic
+Ở mức thứ hai, trình biên dịch được bổ sung một hàm nội tại (intrinsic) tương ứng với lệnh mới. Lập trình viên gọi hàm này như một hàm C, còn trình biên dịch tự cấp phát thanh ghi và sinh lệnh. Cách này cần sửa phần mô tả lệnh trong trình biên dịch, và chỉ phù hợp với lệnh có toán hạng tường minh theo quy ước RISC.
+
+% Đ4: mức 3 – tự động
+Ở mức thứ ba, trình biên dịch tự nhận diện các mẫu tính toán trong mã nguồn và thay bằng lệnh mới. Ví dụ, công cụ ARVIS mở rộng GCC để tự gộp các chuỗi lệnh thường gặp của từng ứng dụng thành lệnh tùy biến trên lõi CV32E40P \cite{arvis2026}. Mức này trong suốt với lập trình viên nhưng đòi hỏi công sức phát triển trình biên dịch lớn nhất.
+
+% Đ5: lựa chọn của đồ án
+Lệnh của đồ án đọc và ghi mười thanh ghi cố định mà không ghi rõ trong mã lệnh. Trình biên dịch không mô tả được loại toán hạng ngầm định này, nên mức hai và mức ba không phù hợp. Đồ án sử dụng mức thứ nhất: lệnh được phát ra bằng chỉ thị \texttt{.insn}, còn các vòng lặp quan trọng được viết bằng hợp ngữ để kiểm soát thanh ghi và thứ tự lệnh.
+
+% =====================================================================
+\section{Thuật toán mã hóa xác thực Ascon-AEAD128}
+\label{sec:ascon}
+
+% ---------------------------------------------------------------------
+\subsection{Mã hóa xác thực có dữ liệu liên kết}
+\label{subsec:aead}
+
+% Đ1: AEAD làm gì – đầu vào, đầu ra
+Thuật toán AEAD thực hiện đồng thời hai chức năng: mã hóa để giữ bí mật nội dung và xác thực để phát hiện dữ liệu bị sửa đổi. Với Ascon-AEAD128, hàm mã hóa nhận khóa bí mật $K$ dài 128 bit, số dùng một lần (nonce) $N$ dài 128 bit, dữ liệu liên kết $A$ và bản rõ $P$ \cite{sp800232}. Kết quả gồm bản mã $C$ có cùng độ dài với $P$ và thẻ xác thực (tag) $T$ dài 128 bit:
+\begin{equation}
+  \label{eq:aead-enc}
+  \mathrm{Enc}(K, N, A, P) = (C, T).
+\end{equation}
+% SP 800-232, Mục 4.1, phương trình (13)
+
+% Đ2: vai trò của A, N và hàm giải mã
+Dữ liệu liên kết $A$ không được mã hóa nhưng được bảo vệ toàn vẹn, thường là phần tiêu đề gói tin cần đọc được trên đường truyền. Nonce $N$ không cần giữ bí mật nhưng không được dùng lại với cùng một khóa \cite{sp800232}. Hàm giải mã nhận $(K, N, A, C, T)$, tính lại thẻ xác thực và so sánh với $T$. Bản rõ chỉ được trả về khi hai thẻ trùng nhau; ngược lại, hàm giải mã báo lỗi và không trả về dữ liệu nào.
+
+% ---------------------------------------------------------------------
+\subsection{Trạng thái và cấu trúc bọt biển}
+\label{subsec:ascon-state}
+
+% Đ1: trạng thái 320 bit
+Mọi thuật toán trong họ Ascon làm việc trên một trạng thái (state) $S$ dài 320 bit, chia thành năm từ 64 bit \cite{sp800232}:
+\begin{equation}
+  \label{eq:state}
+  S = S_0 \,\|\, S_1 \,\|\, S_2 \,\|\, S_3 \,\|\, S_4 .
+\end{equation}
+% HÌNH gợi ý (tự vẽ draw.io): 5 hàng S0..S4, mỗi hàng 64 ô bit; tô màu
+% S0||S1 = rate, S2||S3||S4 = capacity.
+
+% Đ2: sponge/duplex, rate và capacity
+Chế độ mã hóa xác thực của Ascon được xây dựng theo cấu trúc bọt biển (sponge), cụ thể là biến thể song công (duplex) \cite{ascon_v12}. Trạng thái được chia làm hai phần. Phần tốc độ (rate) gồm 128 bit đầu ($S_0 \| S_1$), là nơi dữ liệu được đưa vào và lấy ra. Phần dung lượng (capacity) gồm 192 bit còn lại ($S_2 \| S_3 \| S_4$), không tiếp xúc trực tiếp với dữ liệu và quyết định mức an toàn của thuật toán \cite{sp800232}. Sau mỗi lần đưa dữ liệu vào, toàn bộ trạng thái được trộn bằng hoán vị Ascon-p.
+
+% Đ3: dùng chung một hoán vị
+Các thuật toán mã hóa xác thực, băm và hàm đầu ra mở rộng trong chuẩn SP 800-232 đều dùng chung hoán vị Ascon-p \cite{sp800232}. Do đó, một bộ tăng tốc cho hoán vị Ascon-p có thể phục vụ toàn bộ họ thuật toán.
+
+% ---------------------------------------------------------------------
+\subsection{Hoán vị Ascon-p}
+\label{subsec:ascon-p}
+
+% Đ1: định nghĩa, số vòng
+Hoán vị Ascon-p$[r]$ gồm $r$ vòng lặp, mỗi vòng áp dụng hàm vòng $p$ lên trạng thái 320 bit. Chuẩn SP 800-232 định nghĩa hoán vị với số vòng từ 1 đến 16, trong đó Ascon-p$[12]$ và Ascon-p$[8]$ là hai thành phần chính của họ Ascon \cite{sp800232}. Hàm vòng theo cấu trúc thay thế -- hoán vị (Substitution-Permutation Network -- SPN), gồm ba lớp thực hiện nối tiếp:
+\begin{equation}
+  \label{eq:round}
+  p = p_L \circ p_S \circ p_C ,
+\end{equation}
+trong đó $p_C$ là lớp cộng hằng số, $p_S$ là lớp thay thế và $p_L$ là lớp khuếch tán tuyến tính.
+% SP 800-232, Mục 3, phương trình (1)
+% HÌNH gợi ý: sơ đồ 1 vòng pC → pS → pL (vẽ lại theo SP 800-232, Hình 1, 2, 4).
+
+% Đ2: lớp cộng hằng số
+Lớp cộng hằng số $p_C$ cộng (XOR) một hằng số vòng $c_i$ vào từ $S_2$. Mỗi vòng dùng một hằng số khác nhau, chỉ khác không ở 8 bit thấp, nhằm làm các vòng khác nhau về mặt cấu trúc. Với Ascon-p$[r]$, vòng thứ $i$ dùng hằng số thứ $16 - r + i$ trong bảng 16 hằng số của chuẩn \cite{sp800232}. Vì vậy Ascon-p$[12]$ bắt đầu từ hằng số \texttt{0xf0}, còn Ascon-p$[8]$ bắt đầu từ hằng số \texttt{0xb4}, và cả hai cùng kết thúc ở \texttt{0x4b}.
+% SP 800-232, Mục 3.2, Bảng 5: const4 = 0xf0, const8 = 0xb4, const15 = 0x4b.
+
+% Đ3: lớp thay thế
+Lớp thay thế $p_S$ là thành phần phi tuyến duy nhất của hoán vị. Lớp này áp dụng một hộp thay thế (S-box) 5 bit lên từng cột của trạng thái: bit thứ $j$ của năm từ $S_0, \dots, S_4$ tạo thành đầu vào 5 bit của cột $j$ \cite{sp800232}. Trạng thái có 64 cột, nên lớp thay thế gồm 64 S-box hoạt động song song. S-box của Ascon được thiết kế để tính bằng các phép logic AND, XOR và NOT trên toàn bộ từ 64 bit, gọi là cách cài đặt cắt lát bit (bitsliced) \cite{ascon_v12}.
+
+% Đ4: lớp khuếch tán tuyến tính
+Lớp khuếch tán tuyến tính $p_L$ trộn các bit bên trong từng từ. Mỗi từ được cộng XOR với hai bản xoay phải ($\ggg$) của chính nó, với các khoảng xoay khác nhau cho từng từ \cite{sp800232}:
+\begin{equation}
+  \label{eq:pl}
+  \begin{aligned}
+    S_0 &\leftarrow S_0 \oplus (S_0 \ggg 19) \oplus (S_0 \ggg 28), \\
+    S_1 &\leftarrow S_1 \oplus (S_1 \ggg 61) \oplus (S_1 \ggg 39), \\
+    S_2 &\leftarrow S_2 \oplus (S_2 \ggg 1)  \oplus (S_2 \ggg 6),  \\
+    S_3 &\leftarrow S_3 \oplus (S_3 \ggg 10) \oplus (S_3 \ggg 17), \\
+    S_4 &\leftarrow S_4 \oplus (S_4 \ggg 7)  \oplus (S_4 \ggg 41).
+  \end{aligned}
+\end{equation}
+% SP 800-232, Mục 3.4, phương trình (8)–(12).
+Như vậy, mỗi vòng hoán vị chứa mười phép xoay trên từ 64 bit. Lớp thay thế trộn dữ liệu theo chiều dọc (giữa các từ), còn lớp khuếch tán trộn theo chiều ngang (trong một từ).
+
+% ---------------------------------------------------------------------
+\subsection{Quy trình của Ascon-AEAD128}
+\label{subsec:aead128}
+
+% Đ1: tổng quan 4 giai đoạn
+Quá trình mã hóa của Ascon-AEAD128 gồm bốn giai đoạn: khởi tạo, xử lý dữ liệu liên kết, xử lý bản rõ và kết thúc \cite{sp800232}. Dữ liệu được chia thành các khối 128 bit, đúng bằng kích thước phần rate. Khối cuối cùng có thể ngắn hơn và được đệm bằng một bit 1 theo sau là các bit 0 cho đủ 128 bit.
+% HÌNH gợi ý: vẽ lại theo SP 800-232, Hình 5 (Ascon-AEAD128 encryption).
+
+% Đ2: khởi tạo
+Ở giai đoạn khởi tạo, trạng thái được nạp bằng ghép nối của giá trị khởi tạo $IV$, khóa $K$ và nonce $N$, sau đó trộn bằng Ascon-p$[12]$. Cuối giai đoạn, khóa $K$ được XOR vào 128 bit cuối của trạng thái \cite{sp800232}:
+\begin{equation}
+  \label{eq:init}
+  S \leftarrow IV \,\|\, K \,\|\, N, \qquad
+  S \leftarrow \text{Ascon-p}[12](S), \qquad
+  S \leftarrow S \oplus (0^{192} \,\|\, K),
+\end{equation}
+với $IV = \texttt{0x00001000808c0001}$.
+
+% Đ3: dữ liệu liên kết + tách miền
+Ở giai đoạn xử lý dữ liệu liên kết, mỗi khối $A_i$ được XOR vào phần rate, sau đó trạng thái được trộn bằng Ascon-p$[8]$. Nếu $A$ rỗng, bước hấp thụ được bỏ qua. Trong mọi trường hợp, giai đoạn này kết thúc bằng việc đảo bit cuối cùng của trạng thái, gọi là bit tách miền (domain separation) \cite{sp800232}. Bit này đánh dấu ranh giới giữa dữ liệu liên kết và bản rõ, để hai loại dữ liệu không thể bị tráo đổi cho nhau.
+
+% Đ4: bản rõ
+Ở giai đoạn xử lý bản rõ, mỗi khối $P_i$ được XOR vào phần rate. Giá trị phần rate sau phép XOR chính là khối bản mã $C_i$, sau đó trạng thái được trộn bằng Ascon-p$[8]$ \cite{sp800232}. Khối cuối được đệm trước khi XOR, chỉ lấy ra số bit bằng độ dài khối rõ cuối, và không được trộn bằng hoán vị.
+
+% Đ5: kết thúc
+Ở giai đoạn kết thúc, khóa $K$ được XOR vào phần capacity, trạng thái được trộn bằng Ascon-p$[12]$, và thẻ xác thực được tính từ 128 bit cuối của trạng thái \cite{sp800232}:
+\begin{equation}
+  \label{eq:final}
+  S \leftarrow \text{Ascon-p}[12]\big(S \oplus (0^{128} \,\|\, K \,\|\, 0^{64})\big), \qquad
+  T = S_{[192..319]} \oplus K .
+\end{equation}
+
+% Đ6: giải mã
+Quá trình giải mã có cùng cấu trúc. Điểm khác duy nhất nằm ở giai đoạn xử lý bản mã: khối bản rõ được khôi phục bằng $P_i = S_r \oplus C_i$, trong đó $S_r$ là phần rate, sau đó phần rate được thay bằng chính $C_i$ \cite{sp800232}. Nhờ vậy, bên gửi và bên nhận có cùng trạng thái sau mỗi khối, và thẻ xác thực tính lại ở bên nhận trùng với thẻ gốc khi dữ liệu không bị sửa đổi.
+
+% ---------------------------------------------------------------------
+\subsection{Khác biệt giữa SP 800-232 và Ascon phiên bản 1.2}
+\label{subsec:ascon-diff}
+
+% Đ1: nguồn gốc
+Ascon được thiết kế từ năm 2014. Phiên bản 1.2 là bản nộp cho cuộc thi tiêu chuẩn hóa mật mã hạng nhẹ của NIST \cite{ascon_v12}. Khi ban hành SP 800-232, NIST giữ nguyên hoán vị Ascon-p nhưng thay đổi một số chi tiết của các thuật toán \cite{sp800232}.
+
+% Đ2: các thay đổi liên quan đến đồ án
+Ba thay đổi có ảnh hưởng trực tiếp đến đồ án. Thứ nhất, Ascon-AEAD128 được xây dựng từ biến thể Ascon-128a, với khối dữ liệu 128 bit và Ascon-p$[8]$ cho mỗi khối. Biến thể Ascon-128 được dùng phổ biến trước đó có khối 64 bit và Ascon-p$[6]$. Thứ hai, thứ tự byte được đổi từ big-endian sang little-endian để cải thiện hiệu năng trên các vi điều khiển little-endian. Thứ ba, giá trị khởi tạo $IV$ được đổi sang định dạng mới \cite{sp800232}. Ngoài ra, chuẩn bổ sung hằng số vòng cho tối đa 16 vòng và các tùy chọn cắt ngắn thẻ, che nonce; các tùy chọn này không được sử dụng trong đồ án.
+% SP 800-232, Mục 1, "Differences from the Ascon submission v1.2", ý 1, 2, 5, 6, 7.
+
+% Đ3: hệ quả
+Do các thay đổi trên, phần mềm và kết quả đo của các công trình viết cho Ascon-128 phiên bản 1.2 không áp dụng trực tiếp cho Ascon-AEAD128. Thứ tự byte mới phù hợp với RISC-V, vốn là kiến trúc little-endian, nên dữ liệu có thể được nạp thẳng từ bộ nhớ vào trạng thái mà không cần đảo byte.
+
+% =====================================================================
+\section{Đặc điểm triển khai trên bộ xử lý 32 bit và nhu cầu tăng tốc}
+\label{sec:ascon-need}
+
+% Đ1: lưu trạng thái
+Trên bộ xử lý 32 bit, mỗi từ 64 bit của trạng thái phải được lưu trong hai thanh ghi 32 bit. Toàn bộ trạng thái 320 bit vì vậy chiếm mười thanh ghi \cite{steinegger2020}. Các phép logic AND, XOR, NOT của lớp thay thế tách được độc lập trên hai nửa, nên mỗi phép 64 bit chỉ tốn hai lệnh 32 bit.
+
+% Đ2: phép xoay là điểm khó
+Phép xoay là phần tốn kém nhất, vì bit dịch ra khỏi nửa này phải đi vào nửa kia. Với khoảng xoay nhỏ hơn 32, mỗi nửa kết quả được ghép từ hai phép dịch và một phép OR. Một phép xoay 64 bit vì vậy cần sáu lệnh trên tập lệnh RV32I, vốn không có lệnh xoay. Với mười phép xoay mỗi vòng, riêng lớp khuếch tán đã cần sáu mươi lệnh dịch và ghép cho mỗi vòng hoán vị.
+
+% Đ3: bit interleaving
+Nhóm tác giả Ascon đề xuất kỹ thuật xen kẽ bit (bit interleaving) cho bộ xử lý 32 bit \cite{ascon_v12}. Kỹ thuật này lưu các bit chẵn của từ 64 bit vào một thanh ghi và các bit lẻ vào thanh ghi còn lại. Khi đó, một phép xoay 64 bit trở thành hai phép xoay 32 bit độc lập. Tuy nhiên, trên lõi không có lệnh xoay, mỗi phép xoay 32 bit vẫn phải thay bằng hai phép dịch và một phép OR, đồng thời dữ liệu phải được sắp xếp lại khi nạp vào và lấy ra khỏi trạng thái.
+% KIỂM TRA: Ascon v1.2, mục "Bit-interleaved implementations".
+
+% Đ4: đếm số vòng → hoán vị chiếm ưu thế
+Bên cạnh chi phí mỗi vòng, số lần gọi hoán vị tăng tuyến tính theo độ dài dữ liệu. Mỗi thông điệp cần hai lần Ascon-p$[12]$ cố định cho khởi tạo và kết thúc, cộng thêm một lần Ascon-p$[8]$ cho mỗi khối dữ liệu liên kết và mỗi khối bản rõ đủ 128 bit (Mục~\ref{subsec:aead128}). Ví dụ, với bản rõ 1~536 byte (96 khối) và không có dữ liệu liên kết, thuật toán thực hiện $2 \times 12 + 96 \times 8 = 792$ vòng hoán vị. Trong khi đó, phần việc còn lại của mỗi khối chỉ gồm các phép XOR và sao chép dữ liệu.
+
+% Đ5: kết luận mục
+Như vậy, trên bộ xử lý RISC-V 32 bit không có lệnh xoay, mỗi vòng hoán vị cần một chuỗi dài lệnh logic và lệnh dịch, và số vòng hoán vị tăng theo độ dài dữ liệu. Hoán vị Ascon-p vì vậy là mục tiêu tăng tốc phù hợp nhất: giảm chi phí mỗi vòng sẽ giảm gần như tỷ lệ thời gian xử lý toàn thuật toán.
+
+% =====================================================================
+\section{Các công trình liên quan}
+\label{sec:related}
+
+% ---------------------------------------------------------------------
+\subsection{Bộ tăng tốc phần cứng chuyên dụng}
+\label{subsec:rel-hw}
+
+% Đ1: phần cứng riêng cho Ascon
+Hướng thứ nhất là thiết kế phần cứng chuyên dụng chỉ để tính Ascon. Mohamed và cộng sự đề xuất một kiến trúc nối tiếp hóa cho Ascon-128, xử lý trạng thái từng phần qua nhiều chu kỳ để giảm logic \cite{mohamed2026}. Trên FPGA công suất thấp Lattice iCE40, thiết kế chỉ dùng 582 LUT và 418 flip-flop. Kiến trúc này phù hợp với thiết bị chỉ cần chức năng mã hóa cố định, nhưng hoạt động như một khối độc lập, cần bộ xử lý điều khiển và truyền dữ liệu cho nó.
+% bài (4), abstract.
+
+% Đ2: bộ đồng xử lý trên bus
+Khi gắn vào hệ thống có bộ xử lý, khối Ascon chuyên dụng thường được nối qua bus như một bộ đồng xử lý. Steinegger và Primas chỉ ra rằng cách này cần tập thanh ghi riêng để giữ trạng thái và tốn chu kỳ chuyển dữ liệu giữa bộ xử lý và bộ đồng xử lý \cite{steinegger2020}.
+
+% ---------------------------------------------------------------------
+\subsection{Mở rộng tập lệnh thực hiện trọn vòng hoán vị}
+\label{subsec:rel-coarse}
+
+% Đ1: bài (1)
+Steinegger và Primas đề xuất một lệnh mở rộng thực hiện các vòng của hoán vị Ascon-p trên lõi RISC-V RI5CY, tiền thân của CV32E40P \cite{steinegger2020}. Trạng thái 320 bit được đặt cố định trong mười thanh ghi đa dụng, nên lệnh không cần thanh ghi riêng và không thêm cổng đọc ghi cho tập thanh ghi. Các chế độ của Ascon được viết bằng hợp ngữ gọi lệnh mới. Kết quả đạt khoảng 2 chu kỳ cho mỗi byte với Ascon-128, nhanh hơn khoảng 50 lần so với phần mềm C. Diện tích tăng thêm là 4,7~kGE trên công nghệ ASIC, khoảng một nửa diện tích của một bộ đồng xử lý Ascon chuyên dụng.
+% bài (1): abstract (≈2 c/B, 4,7 kGE, ≈1/2 co-processor); Bảng 1 (lõi 45,6 kGE); mục 5 (~50×).
+
+% Đ2: bài (7) – tái cấu hình
+Scheipel và cộng sự đặt bộ tăng tốc Ascon vào vùng tái cấu hình động của FPGA và gọi nó qua một lệnh tùy biến \cite{scheipel2026}. Khi bộ tăng tốc chưa được nạp, phần cứng tự chuyển sang hàm phần mềm tương đương để chương trình vẫn chạy đúng. Trên lõi PicoRV32, thời gian chạy Ascon giảm từ 126~017 xuống 3~515 chu kỳ; trên lõi Orca, từ 66~191 xuống 1~800 chu kỳ \cite{scheipel2026}. Công trình này tập trung vào khả năng thay đổi bộ tăng tốc khi đang chạy hơn là tối ưu một lõi cụ thể.
+% bài (7), abstract.
+
+% ---------------------------------------------------------------------
+\subsection{Mở rộng tập lệnh mức thấp}
+\label{subsec:rel-fine}
+
+% Đ1: bài (2)
+Cheng và cộng sự thiết kế lệnh mở rộng cho chín thuật toán vào chung kết cuộc thi mật mã hạng nhẹ của NIST, trong đó có Ascon \cite{cheng2023}. Với Ascon, nhóm tác giả bổ sung hai lệnh \texttt{ascon.sigma.lo} và \texttt{ascon.sigma.hi} để tính hàm khuếch tán tuyến tính trên hai nửa 32 bit của một từ. Lớp thay thế vẫn được tính bằng phần mềm. Các lệnh tuân theo quy ước RISC, không giữ trạng thái trong lõi, và được đánh giá trên lõi Rocket triển khai trên FPGA Kintex-7 \cite{cheng2023}.
+
+% Đ2: bài (3)
+Gewehr và cộng sự đánh giá ba thuật toán AEAD trên lõi Ibex công suất thấp, kết hợp phần mở rộng chuẩn Zbkb với lệnh Ascon của Cheng và cộng sự \cite{gewehr2024}. Với Ascon, tổng số chu kỳ giảm 2,45 lần và hiệu quả năng lượng tăng 2,84 lần, trong khi diện tích tăng tối đa 9\% \cite{gewehr2024}. Mức tăng tốc thấp hơn nhiều so với lệnh thực hiện trọn vòng, vì mỗi lệnh chỉ thay thế một phần nhỏ của vòng hoán vị.
+% bài (3), abstract (2,45×, 2,84×, ≤ 9 %).
+
+% Đ3: bài (6) – tự động
+Ở hướng tổng quát hơn, ARVIS tự động chuyên biệt hóa lõi CV32E40P cho từng ứng dụng bằng cách cắt bỏ logic không dùng, gộp lệnh qua trình biên dịch GCC và thêm vòng lặp phần cứng \cite{arvis2026}. Trên 21 chương trình thử, mức tăng tốc trung bình nhân đạt 1,27 đến 1,40 lần \cite{arvis2026}. Kết quả này cho thấy lệnh tùy biến sinh tự động cho mọi loại ứng dụng chỉ mang lại mức tăng tốc vừa phải so với lệnh thiết kế riêng cho một thuật toán.
+% bài (6), abstract: geomean 1,40× ASIC, 1,27× FPGA.
+
+% ---------------------------------------------------------------------
+\subsection{Nhận xét}
+\label{subsec:rel-summary}
+
+% Đ1: bảng so sánh
+Bảng~\ref{tab:related} tóm tắt các công trình đã khảo sát. Các số liệu được đo trên những nền tảng khác nhau, nên bảng chỉ dùng để so sánh định tính về cách tiếp cận.
+
+\begin{table}[htbp]
+  \centering
+  \caption{So sánh các công trình tăng tốc Ascon liên quan}
+  \label{tab:related}
+  \small
+  \begin{tabular}{|>{\raggedright\arraybackslash}p{2.3cm}|>{\raggedright\arraybackslash}p{2.2cm}|>{\raggedright\arraybackslash}p{2.6cm}|>{\raggedright\arraybackslash}p{2.4cm}|>{\raggedright\arraybackslash}p{3.2cm}|}
+    \hline
+    \textbf{Công trình} & \textbf{Lõi / nền tảng} & \textbf{Cách tiếp cận} & \textbf{Phiên bản Ascon} & \textbf{Kết quả chính} \\
+    \hline
+    Mohamed và cộng sự \cite{mohamed2026} & Khối độc lập, iCE40 và ASIC & Phần cứng chuyên dụng nối tiếp hóa & Ascon-128 & 582 LUT, 418 FF \\
+    \hline
+    Steinegger, Primas \cite{steinegger2020} & RI5CY, ASIC & ISE có trạng thái, trọn vòng hoán vị & Ascon-128 v1.2 & khoảng 2 chu kỳ/byte, khoảng 50 lần; +4,7 kGE \\
+    \hline
+    Scheipel và cộng sự \cite{scheipel2026} & PicoRV32, Orca; Artix-7 & Bộ tăng tốc tái cấu hình gọi qua lệnh tùy biến & Ascon & 126~017 $\rightarrow$ 3~515 chu kỳ (PicoRV32) \\
+    \hline
+    Cheng và cộng sự \cite{cheng2023} & Rocket; Kintex-7 & ISE không trạng thái cho lớp khuếch tán & Ascon v1.2 & Hai lệnh \texttt{ascon.sigma} \\
+    \hline
+    Gewehr và cộng sự \cite{gewehr2024} & Ibex; ASIC 28~nm & Zbkb kết hợp lệnh của Cheng và cộng sự & Ascon-128 v1.2 & 2,45 lần; diện tích $\leq$ 9\% \\
+    \hline
+    Đồ án & CV32E40P; PYNQ-Z2 & ISE có trạng thái, một vòng hoán vị mỗi lệnh & Ascon-AEAD128 (SP 800-232) & Chương~\ref{sec:exp-perf} \\
+    \hline
+  \end{tabular}
+\end{table}
+% KIỂM TRA: phiên bản Ascon của bài (2) – bài (2) đánh giá bản nộp vòng chung kết NIST (v1.2).
+
+% Đ2: vị trí của đồ án
+Từ khảo sát trên, lệnh thực hiện trọn vòng hoán vị cho mức tăng tốc cao nhất với chi phí phần cứng chấp nhận được, trong khi lệnh mức thấp và lệnh sinh tự động chỉ đạt mức tăng vài lần. Tuy nhiên, các công trình theo hướng trọn vòng đều được thực hiện trước khi chuẩn SP 800-232 ra đời, trên các lõi khác với CV32E40P. Đồ án lựa chọn hướng của Steinegger và Primas, triển khai cho Ascon-AEAD128 theo chuẩn mới trên lõi CV32E40P, và đánh giá trên FPGA.
+
+% =====================================================================
+\section*{Kết chương}
+\addcontentsline{toc}{section}{Kết chương}
+
+Chương này đã trình bày ba nhóm kiến thức nền. Thứ nhất, RISC-V dành sẵn vùng mã lệnh tùy biến, cho phép bổ sung lệnh mới mà không ảnh hưởng tới các lệnh chuẩn, và lệnh mới có thể được phát ra bằng hợp ngữ mà không cần sửa trình biên dịch. Thứ hai, Ascon-AEAD128 dùng hoán vị Ascon-p trên trạng thái 320 bit; trên bộ xử lý 32 bit không có lệnh xoay, mỗi vòng hoán vị cần một chuỗi dài lệnh, và số vòng tăng theo độ dài dữ liệu. Thứ ba, lệnh mở rộng thực hiện trọn vòng hoán vị là hướng cho mức tăng tốc cao nhất trong các công trình đã khảo sát. Chương~3 giới thiệu các công nghệ được dùng để hiện thực hướng tiếp cận này, gồm lõi CV32E40P, kit PYNQ-Z2 và bộ công cụ phát triển.
+
+\end{document}

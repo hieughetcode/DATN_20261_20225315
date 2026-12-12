@@ -1,0 +1,150 @@
+% Tài liệu tham khảo của quyển – dán vào Danh_sach_tai_lieu_tham_khao.bib trên Overleaf.
+% Bài báo: tác giả/tên/năm lấy từ trang 1 PDF trong ref/papers/. Dòng TODO = cần tự kiểm tra lại.
+
+@techreport{sp800232,
+  author      = {S{\"o}nmez Turan, Meltem and McKay, Kerry A. and Chang, Donghoon and Kang, Jinkeon and Kelsey, John},
+  title       = {Ascon-Based Lightweight Cryptography Standards for Constrained Devices: Authenticated Encryption, Hash, and Extendable Output Functions},
+  institution = {National Institute of Standards and Technology},
+  type        = {NIST Special Publication},
+  number      = {800-232},
+  month       = aug,
+  year        = {2025},
+  doi         = {10.6028/NIST.SP.800-232}
+}
+
+@inproceedings{steinegger2020,
+  author    = {Steinegger, Stefan and Primas, Robert},
+  title     = {A Fast and Compact {RISC-V} Accelerator for {Ascon} and Friends},
+  booktitle = {Smart Card Research and Advanced Applications (CARDIS 2020)},
+  series    = {Lecture Notes in Computer Science},
+  volume    = {12609},
+  pages     = {53--67},
+  publisher = {Springer},
+  year      = {2021}
+}
+% TODO steinegger2020: kiểm tra volume/pages trên trang Springer của bài
+
+@article{cheng2023,
+  author  = {Cheng, Hao and Gro{\ss}sch{\"a}dl, Johann and Marshall, Ben and Page, Dan and Pham, Thinh},
+  title   = {{RISC-V} Instruction Set Extensions for Lightweight Symmetric Cryptography},
+  journal = {IACR Transactions on Cryptographic Hardware and Embedded Systems},
+  volume  = {2023},
+  number  = {1},
+  year    = {2023}
+}
+% TODO cheng2023: thêm pages (không có trên trang 1 của PDF)
+
+@inproceedings{gewehr2024,
+  author    = {Gewehr, Carlos and Moura, Nicolas and Luza, Lucas and Bernardon, Eduardo and Calazans, Ney and Garibotti, Rafael and Moraes, Fernando Gehm},
+  title     = {Hardware Acceleration of Authenticated Encryption with Associated Data via {RISC-V} Instruction Set Extensions in Low Power Embedded Systems},
+  booktitle = {2024 IEEE 15th Latin America Symposium on Circuits and Systems (LASCAS)},
+  year      = {2024},
+  doi       = {10.1109/LASCAS60203.2024.10506132}
+}
+
+@article{survey,
+  author  = {Cui, Enfang and Li, Tianzheng and Wei, Qian},
+  title   = {{RISC-V} Instruction Set Architecture Extensions: A Survey},
+  journal = {IEEE Access},
+  volume  = {11},
+  year    = {2023},
+  doi     = {10.1109/ACCESS.2023.3246491}
+}
+
+@misc{ascon_v12,
+  author       = {Dobraunig, Christoph and Eichlseder, Maria and Mendel, Florian and Schl{\"a}ffer, Martin},
+  title        = {{Ascon} v1.2: Submission to {NIST}},
+  howpublished = {Submission to the NIST Lightweight Cryptography Standardization Process},
+  month        = may,
+  year         = {2021},
+  url          = {https://ascon.iaik.tugraz.at}
+}
+% TODO ascon_v12: trang 1 PDF bị lỗi phông ở tiêu đề – mở PDF kiểm tra tên chính xác.
+
+% ===== Bổ sung 12/12 cho Chương 2–5 (thông tin lấy từ trang 1 PDF trong ref/papers/) =====
+
+@article{mohamed2026,
+  author  = {Mohamed, Hasan Abdel Aziz and Taher, Mariam and Shousha, Hossam Moetaz and Mohsen, Ziad and Abdelrazik, Mostafa M. and Ismail, Yehea and Saeed, Ahmed},
+  title   = {An efficient serialized hardware implementation of the {ASCON} algorithm},
+  journal = {Scientific Reports},
+  volume  = {16},
+  pages   = {23197},
+  year    = {2026},
+  doi     = {10.1038/s41598-026-63223-6}
+}
+
+@article{arvis2026,
+  author  = {Fidalgo, Paulo and Ferreira, Jo{\~a}o C.},
+  title   = {{ARVIS}: Automated {RISC-V} Workload-Specific Specialization},
+  journal = {IEEE Access},
+  year    = {2026},
+  doi     = {10.1109/ACCESS.2026.3713838}
+}
+% TODO arvis2026: thêm volume/pages khi bài có số chính thức.
+
+@article{scheipel2026,
+  author  = {Scheipel, Tobias and Ogris, Maximilian and Baunach, Marcel},
+  title   = {Bridging hardware and software: Dynamic runtime-reconfigurable {RISC-V} {ISA} extensions with hardware-managed software fallback and seamless state handover},
+  journal = {Microprocessors and Microsystems},
+  volume  = {122},
+  pages   = {105281},
+  year    = {2026},
+  doi     = {10.1016/j.micpro.2026.105281}
+}
+
+% ===== Tài liệu kỹ thuật chính thức (không có PDF trong repo) – TODO kiểm tra phiên bản =====
+
+@manual{riscv_spec,
+  author       = {Waterman, Andrew and Asanovi{\'c}, Krste},
+  title        = {The {RISC-V} Instruction Set Manual, Volume {I}: Unprivileged {ISA}},
+  organization = {RISC-V Foundation},
+  note         = {Document Version 20191213},
+  year         = {2019}
+}
+
+@manual{cv32e40p_um,
+  title        = {{CV32E40P} User Manual},
+  organization = {OpenHW Group},
+  note         = {Phiên bản v1.8.3},
+  url          = {https://docs.openhwgroup.org/projects/cv32e40p-user-manual/}
+}
+
+@manual{sv2017,
+  title        = {{IEEE} Standard for {SystemVerilog}---Unified Hardware Design, Specification, and Verification Language},
+  organization = {IEEE},
+  note         = {IEEE Std 1800-2017},
+  year         = {2018}
+}
+
+@manual{gnu_as,
+  title        = {Using as: The {GNU} Assembler},
+  organization = {Free Software Foundation},
+  url          = {https://sourceware.org/binutils/docs/as/}
+}
+
+@manual{ds190,
+  title        = {Zynq-7000 {SoC} Data Sheet: Overview ({DS190})},
+  organization = {Advanced Micro Devices}
+}
+
+@manual{pynqz2_rm,
+  title        = {{PYNQ-Z2} Reference Manual},
+  organization = {TUL Corporation}
+}
+
+@manual{pg159,
+  title        = {Virtual Input/Output {LogiCORE} {IP} Product Guide ({PG159})},
+  organization = {Advanced Micro Devices}
+}
+
+@manual{pg065,
+  title        = {Clocking Wizard {LogiCORE} {IP} Product Guide ({PG065})},
+  organization = {Advanced Micro Devices}
+}
+
+@misc{ascon_c,
+  author       = {Dobraunig, Christoph and Eichlseder, Maria and Mendel, Florian and Schl{\"a}ffer, Martin},
+  title        = {Ascon {C} reference implementations},
+  howpublished = {\url{https://github.com/ascon/ascon-c}}
+}
+% TODO: các mục @manual/@misc trên cần bổ sung năm/phiên bản đúng với tài liệu đã đọc.

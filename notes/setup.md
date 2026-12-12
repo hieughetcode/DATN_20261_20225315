@@ -13,6 +13,11 @@ Trước khi gõ: bộ gõ để **E** (tiếng Anh); terminal VS Code mở bằ
 | **Build C → firmware.mem** | `powershell -ExecutionPolicy Bypass -File sw/build.ps1 sw/tests/TEN.c` (nhiều file: `a.c,b.c`) |
 | Xem ký hiệu và địa chỉ    | `riscv-none-elf-nm sw/build/firmware.elf`                                          |
 | Chạy lại mô phỏng sau khi build | Vivado: nút **Relaunch Simulation** (không cần add lại file)                 |
+| **Mô phỏng bench không mở GUI** (12/12) | `powershell -ExecutionPolicy Bypass -File hw/scripts/sim_bench.ps1 sw/build/firmware.mem` → build_sim/ |
+| **Dựng bitstream không cần project** (12/12) | `F:\2026.1\Vivado\bin\vivado.bat -mode batch -source hw/scripts/build_bitstream.tcl -tclargs sw/build/firmware.mem build_hw` → .bit + .ltx + báo cáo |
+| Đáp án thông điệp dài (PC) | `gcc -O2 -std=c99 -o sw/build/long_ref.exe sw/baseline/ascon_round.c sw/baseline/ascon_aead.c sw/tests/long_ref_pc.c` |
+
+Build PA1 bản 2 (kit): `sw/build.ps1 sw/tests/bench_aead.c sw/asconp/ascon_aead_asm.c` (thứ tự file đổi địa chỉ hàm; từ 12/12 vòng lặp asm có `.balign 4` nên số chu kỳ không phụ thuộc thứ tự).
 
 Luồng build (sw/build.ps1): `crt0.S + *.c` → gcc (`-O2 -nostdlib -ffreestanding -T sw/common/link.ld`) → `firmware.elf` → `objcopy -O verilog --verilog-data-width=4` → `firmware.mem` (+ `firmware.lst` disassembly, bảng `size`). Vivado: sim source `sw/build/firmware.mem` (không copy vào project); `INIT_FILE = "firmware.mem"` trong cv32e40p_system_top.sv.
 

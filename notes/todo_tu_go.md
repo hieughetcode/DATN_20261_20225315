@@ -14,6 +14,9 @@ Lập 09/12/2026. Thứ tự ưu tiên: A4, A5 → A1 → A8 → A3, A2, A6.
 | A6  | IP VIO + Tcl (create_ip vio_0)                                         | [ ]  | [ ]                | –             |
 | A7  | hw/tb/tb_bench_aead.sv – in O1..O7                                     | [ ]  | –                  | –             |
 | A9  | sw/asconp/ascon_aead_asm.c – absorb/encrypt/decrypt_blocks (asm)       | [ ]  | [ ]                | [ ]           |
+| A10 | sw/tests/long_ref_pc.c + LONG_CRC trong bench_aead.c (12/12)           | [ ]  | [ ]                | [ ]           |
+| A11 | `.balign 4` đầu 3 vòng asm trong ascon_aead_asm.c (12/12)              | [ ]  | [ ] (giải thích)   | [ ]           |
+| A12 | hw/scripts/build_bitstream.tcl, sim_bench.ps1; create_clock trong xdc  | [ ]  | [ ] (giải thích)   | [ ]           |
 
 ## Kiến thức đi kèm và câu thầy có thể hỏi
 
@@ -66,3 +69,21 @@ Lập 09/12/2026. Thứ tự ưu tiên: A4, A5 → A1 → A8 → A3, A2, A6.
 - Nhãn cục bộ `1:` / `1b`; vòng asm chạy ≥ 1 lần nên cần `if (nb)`.
 - Hazard: lệnh ngay sau asconp là bne (không đọc state); nop khi thoát khối asm.
 - Hỏi: "Sao bản 1 chỉ 3,5×?", "Giải mã sao phải có biến x?"
+
+**A10 – kiểm tra thông điệp dài**
+- KAT chỉ có PT ≤ 32 B → 5 độ dài đo hiệu năng (0…1536 B) chưa có đáp án chuẩn.
+- Đáp án = CRC-32 của CT‖tag do PA0 (đã đúng 1089 KAT) tính trên PC; mentor đối chiếu thêm bằng một bản Python viết lại từ SP 800-232 → trùng 5/5.
+- CRC tính SAU khi đọc mcycle → không lẫn vào số chu kỳ.
+- Hỏi: "Bản mã 1536 B đúng hay chỉ giải mã ngược lại được?"
+
+**A11 – căn lề vòng lặp**
+- Lõi nạp lệnh theo word 4 B; lệnh 32 bit bắt đầu ở địa chỉ lẻ 2 B nằm vắt qua 2 word.
+- Nhảy tới lệnh như vậy: cv32e40p_aligner.sv vào trạng thái BRANCH_MISALIGNED, chờ word thứ 2 → +1 chu kỳ.
+- Bản kit 10/12: đích vòng mã hoá 0x90A (lệch) → 26 chu kỳ/khối; giải mã 0xED0 (thẳng) → không mất.
+- `.balign 4` chèn nop (nếu cần) trước nhãn 1: → vòng luôn thẳng hàng, số chu kỳ không phụ thuộc thứ tự link.
+- Hỏi: "Vì sao 23 lệnh lại tốn 26 chu kỳ?"
+
+**A12 – dựng lại phần cứng không cần project Vivado**
+- Non-project flow: create_ip → synth_ip → read_verilog → synth/opt/place/route → write_bitstream + .ltx (cho VIO).
+- create_clock 125 MHz ở cổng vào: lock_sync/locked_once chạy bằng clock này, ngoài clk_wiz → thiếu thì TIMING-17/27.
+- Hỏi: "Không có thư mục vivado/ thì dựng lại bitstream thế nào?"

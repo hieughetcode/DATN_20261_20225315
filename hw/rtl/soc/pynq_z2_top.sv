@@ -24,14 +24,23 @@ module pynq_z2_top (
     // Giữ CPU trong reset tới khi clk_wiz khoá LẦN ĐẦU. Sau đó chỉ BTN0 mới reset được CPU:
     // nguồn 125 MHz (H16) của PYNQ-Z2 chập chờn khi không cắm dây mạng -> clk_wiz mất khoá
     // thoáng qua ~1–3 s/lần; nếu nối thẳng clk_locked vào reset thì CPU bị reset liên tục (08/12).
-    logic [1:0] lock_sync = '0;   // đồng bộ clk_locked về miền 125 MHz (2 FF)
+    //
+    // 12/12: mọi FF tạo reset chạy bằng clk_25mhz (trước đây chạy bằng clk_125mhz_i). Lý do: rst_ni nối vào
+    // chân reset bất đồng bộ của ~2 300 FF trong miền 25 MHz; nếu nó đổi theo clock khác thì thời điểm nhả
+    // reset không đồng bộ với clk_25mhz (Vivado báo vi phạm recovery khi khai đủ clock 125 MHz).
+    // Trước khi khoá, clk_25mhz có thể chưa ổn định, nhưng lúc đó clk_locked = 0 nên locked_once giữ 0.
+    logic [1:0] lock_sync = '0;   // đồng bộ clk_locked về miền 25 MHz (2 FF)
     logic       locked_once = 1'b0;
-    always_ff @(posedge clk_125mhz_i) begin
+    logic [1:0] btn_sync = '0;    // đồng bộ nút BTN0 (tín hiệu ngoài, không theo clock nào)
+    logic       rst_q = 1'b0;     // reset ra từ 1 FF -> không có xung nhiễu tổ hợp
+    always_ff @(posedge clk_25mhz) begin
         lock_sync <= {lock_sync[0], clk_locked};
         if (lock_sync[1]) locked_once <= 1'b1;
+        btn_sync  <= {btn_sync[0], btn0_i};
+        rst_q     <= ~btn_sync[1] & locked_once;
     end
 
-    assign rst_ni = ~btn0_i & locked_once;
+    assign rst_ni = rst_q;
 
     cv32e40p_system_top u_cpu_system (
         .clk_i        (clk_25mhz),

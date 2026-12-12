@@ -16,7 +16,11 @@
 //   ô 2..6: số chu kỳ MÃ HOÁ PT = 0, 64, 256, 1024, 1536 byte (AD = 0), đã trừ 4 chu kỳ chi phí đo
 //   ô 7   : số chu kỳ GIẢI MÃ 1536 byte (AD = 0)
 //   ô 0   : ghi CUỐI CÙNG: 0x600D600D = mọi kiểm tra đúng; 0xBAD0nnnn = nnnn kiểm tra sai (hex)
-//           (mỗi vector: giải mã sai +1, không từ chối tag sai +1; CRC lệch +1; giải mã 1536 B sai +1)
+//           (mỗi vector: giải mã sai +1, không từ chối tag sai +1; CRC lệch +1; giải mã 1536 B sai +1;
+//            mỗi độ dài đo hiệu năng có CT‖tag lệch đáp án LONG_CRC +1)
+//
+// Thông điệp dài (12/12): KAT chỉ có PT ≤ 32 byte, nên CT‖tag của 5 độ dài đo hiệu năng được so với
+// CRC-32 tính trên PC (sw/tests/long_ref_pc.c). CRC tính SAU khi đọc mcycle -> không đổi số chu kỳ.
 
 #include <stdint.h>
 #include <stddef.h>
@@ -64,6 +68,9 @@ static int same(const uint8_t *x, const uint8_t *y, unsigned n)
 }
 
 static const uint16_t lens[5] = {0, 64, 256, 1024, 1536};
+
+// CRC-32 của CT‖tag ứng với lens[t] (AD rỗng), in ra bởi sw/tests/long_ref_pc.c
+static const uint32_t LONG_CRC[5] = {0x5CBA4F04u, 0xC9DF98A2u, 0x92D1CFFCu, 0x18A815DBu, 0x9A576FEAu};
 
 static uint8_t key[16], nonce[16], ad[32], msg[1536], out[1536 + 16], back[1536];
 
@@ -114,6 +121,8 @@ int main(void)
         ascon_aead128_encrypt(out, out + lens[t], msg, lens[t], 0, 0, nonce, key);
         uint32_t c1 = read_mcycle();
         RES(t + 2) = c1 - c0 - 4;
+        if (~crc32_update(0xFFFFFFFFu, out, lens[t] + 16) != LONG_CRC[t])
+            fail++;
     }
 
     // Giải mã 1536 byte (out đang chứa CT ‖ tag của lần mã hoá 1536 byte cuối cùng)

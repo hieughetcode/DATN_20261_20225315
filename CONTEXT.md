@@ -38,7 +38,7 @@
 - Mốc PA0 chưa chốt: -O2 (~117 c/B, bản đang chạy trên kit) hay -O3 (91 c/B) → hỏi thầy.
 - pynq_z2_top.sv còn mạch chẩn đoán → gỡ, GIỮ dịch lock_sync; Tcl VIO chưa vào setup.md. Demo nên cắm LAN.
 - Ch.1 Bố cục theo cấu trúc chương cũ → sửa khi thầy chốt. Nhật ký 7/12 thiếu giờ kết thúc.
-- mtvec = 0x80 giữa code (nhớ khi debug treo). XSim 1089 KAT ~1 giờ → kiểm trên kit.
+- mtvec_addr 0x80 → lõi giữ [31:8] = 0x00: exception = chạy lại từ đầu (nhớ khi debug treo). XSim 1089 KAT ~1 giờ → kiểm trên kit.
 
 ## 6. Việc tiếp theo
 - T4 9/12: gỡ chẩn đoán, VIO 8 probe → bitstream, ghi LUT/FF/WNS; Tcl VIO → setup.md; commit; tự gõ A4/A5; ascon_round.sv + tb.

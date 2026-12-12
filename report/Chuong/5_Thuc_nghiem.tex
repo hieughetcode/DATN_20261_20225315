@@ -1,0 +1,307 @@
+\documentclass[../DoAn.tex]{subfiles}
+\begin{document}
+
+% NHÁP mentor 12/12/2026 – Chương 5 (đánh giá thực nghiệm).
+% MỌI SỐ LIỆU lấy từ notes/measurements.md (không tính lại, không làm tròn khác).
+% Chỗ "% HÌNH" = ảnh chụp VIO, dạng sóng XSim, biểu đồ c/B – người học chèn sau.
+
+Chương~4 đã trình bày thiết kế SoC, lệnh mở rộng \texttt{asconp} và các phiên bản phần mềm. Chương này đánh giá các phương án trên kit PYNQ-Z2. Mục~\ref{sec:exp-env} trình bày môi trường và phương pháp đo. Mục~\ref{sec:exp-correct} trình bày các bước kiểm chứng tính đúng đắn. Mục~\ref{sec:exp-perf} và Mục~\ref{sec:exp-res} trình bày kết quả hiệu năng, tài nguyên và định thời. Mục~\ref{sec:exp-compare} so sánh kết quả với công trình của Steinegger và Primas.
+
+% =====================================================================
+\section{Môi trường và phương pháp đánh giá}
+\label{sec:exp-env}
+
+% ---------------------------------------------------------------------
+\subsection{Môi trường thực nghiệm}
+\label{subsec:exp-setup}
+
+% Đ1: phần cứng + phần mềm
+Các thực nghiệm được thực hiện trên kit PYNQ-Z2 với vi mạch XC7Z020, xung nhịp hệ thống 25~MHz. Lõi CV32E40P v1.8.3 được cấu hình như Mục~\ref{subsec:cv32-overview}. Phần cứng được tổng hợp và triển khai bằng Vivado 2026.1. Phần mềm được biên dịch bằng GCC 15.2.0 với tập lệnh \texttt{rv32imc\_zicsr}; mức tối ưu mặc định là \texttt{-O2}, riêng PA0 được đo thêm với \texttt{-O3} và \texttt{-Os}. Mỗi phương án dùng cùng một chương trình kiểm thử, chỉ khác phần cài đặt Ascon-AEAD128 được liên kết vào.
+
+% Đ2: XSim + kit
+Mỗi chương trình được chạy hai lần: một lần trên trình mô phỏng XSim với toàn bộ RTL của SoC, và một lần trên kit. Trên kit, kết quả được đọc qua VIO. Bộ nhớ của SoC không có chu kỳ chờ, nên số chu kỳ trên kit phải trùng khít với số chu kỳ mô phỏng; sự trùng khít này được dùng làm một bước kiểm tra phần cứng.
+
+% ---------------------------------------------------------------------
+\subsection{Phương pháp đo và các chỉ số}
+\label{subsec:exp-method}
+
+% Đ1: mcycle
+Số chu kỳ thực thi được đo bằng bộ đếm \texttt{mcycle}. Chương trình bật bộ đếm bằng cách ghi 0 vào \texttt{mcountinhibit}, đọc \texttt{mcycle} ngay trước và ngay sau lời gọi hàm mã hóa, rồi lấy hiệu. Hai lần đọc \texttt{mcycle} liền nhau cho hiệu bằng 4 chu kỳ, đúng bằng chi phí đọc nêu ở Mục~\ref{subsec:cv32-csr}. Vì vậy, mọi kết quả đã được trừ 4 chu kỳ chi phí đo.
+
+% Đ2: kịch bản đo
+Hàm mã hóa được đo với bản rõ dài 0, 64, 256, 1~024 và 1~536 byte, không có dữ liệu liên kết. Hàm giải mã được đo với bản mã 1~536 byte. Độ dài 1~536 byte được chọn giống công trình của Steinegger và Primas để so sánh được với nhau \cite{steinegger2020}. Bảng~\ref{tab:result-cells} liệt kê nội dung tám ô kết quả mà chương trình ghi ra.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Nội dung tám ô kết quả của chương trình kiểm thử}
+  \label{tab:result-cells}
+  \begin{tabular}{|c|>{\raggedright\arraybackslash}p{11cm}|}
+    \hline
+    \textbf{Ô} & \textbf{Nội dung} \\
+    \hline
+    0 & Mã trạng thái, ghi cuối cùng: \texttt{0x600D600D} nếu mọi kiểm tra đúng; \texttt{0xBAD0}$nnnn$ nếu có $nnnn$ kiểm tra sai \\
+    \hline
+    1 & Mã CRC-32 của bản mã và thẻ của 1~089 vectơ kiểm thử \\
+    \hline
+    2--6 & Số chu kỳ mã hóa bản rõ 0, 64, 256, 1~024, 1~536 byte \\
+    \hline
+    7 & Số chu kỳ giải mã bản mã 1~536 byte \\
+    \hline
+  \end{tabular}
+\end{table}
+
+% Đ3: các chỉ số
+Hiệu năng được đánh giá bằng ba chỉ số. Số chu kỳ là chỉ số chính, vì không phụ thuộc tần số xung nhịp và so sánh được với kết quả trên ASIC. Số chu kỳ trên mỗi byte (cycles/byte, c/B) bằng số chu kỳ chia cho độ dài thông điệp. Hệ số tăng tốc bằng số chu kỳ của PA0 chia cho số chu kỳ của phương án được so sánh. Đồ án dùng thêm chỉ số c/B với thông điệp dài, tính bằng hiệu số chu kỳ giữa 1~536 và 1~024 byte chia cho 512; chỉ số này loại bỏ phần chi phí cố định của khởi tạo và kết thúc. Chi phí phần cứng được đánh giá bằng số LUT và FF sau triển khai, còn định thời được đánh giá bằng WNS, WHS và tần số tối đa theo công thức~\eqref{eq:fmax}.
+
+% =====================================================================
+\section{Kiểm chứng tính đúng đắn}
+\label{sec:exp-correct}
+
+% Đ1: chiến lược nhiều mức
+Tính đúng đắn được kiểm chứng theo bốn mức, từ khối nhỏ nhất đến toàn bộ thuật toán trên kit (Bảng~\ref{tab:verify}). Mỗi mức so sánh với một đáp án độc lập, nên lỗi ở mức nào sẽ được phát hiện ngay ở mức đó.
+
+% Đ2: mức 1, 2
+Ở mức thứ nhất, bộ kiểm thử \texttt{tb\_ascon\_round} chạy khối \texttt{ascon\_round} trên XSim với trạng thái đầu vào gồm $IV$, khóa và nonce, rồi so sánh kết quả sau một vòng và sau mười hai vòng với đáp án do chương trình C chạy trên máy tính sinh ra. Để kiểm tra chính bộ kiểm thử, một lỗi được cấy có chủ đích vào khoảng xoay của từ $S_0$; bộ kiểm thử phát hiện sai ở $S_0$ sau một vòng và ở cả năm từ sau mười hai vòng. Ở mức thứ hai, hai chương trình chạy trên lõi đã sửa trong XSim. Chương trình thứ nhất kiểm tra lõi không còn coi \texttt{asconp} là lệnh không hợp lệ. Chương trình thứ hai thực hiện một vòng và mười hai vòng bằng lệnh \texttt{asconp} trên mười thanh ghi trạng thái, và so sánh với cùng đáp án ở mức thứ nhất.
+% notes/log 09/12: cấy lỗi rotr(x0,19→18), đã hoàn nguyên.
+
+% Đ3: mức 3 – KAT trên PC
+Ở mức thứ ba, phần mã C của PA0 được biên dịch và chạy trên máy tính với toàn bộ 1~089 vectơ trong tệp đáp án chuẩn \texttt{LWC\_AEAD\_KAT\_128\_128.txt} của nhóm tác giả Ascon \cite{ascon_c}. Các vectơ gồm mọi tổ hợp bản rõ và dữ liệu liên kết dài từ 0 đến 32 byte. Với mỗi vectơ, chương trình kiểm tra bản mã và thẻ khớp đáp án, giải mã ra đúng bản rõ, và từ chối khi một bit của thẻ, bản mã hoặc dữ liệu liên kết bị lật.
+
+% Đ4: mức 4 – KAT trên lõi (CRC)
+Ở mức thứ tư, toàn bộ 1~089 vectơ được kiểm tra ngay trên lõi CV32E40P. Bản mã và thẻ của 1~089 vectơ dài tổng cộng 34~848 byte, vượt dung lượng bộ nhớ 32~KB, nên không thể nhúng đáp án vào chương trình. Thay vào đó, chương trình tự sinh lại các đầu vào theo đúng quy luật của tệp đáp án: khóa là các byte \texttt{00} đến \texttt{0F}, nonce là \texttt{10} đến \texttt{1F}, bản rõ bắt đầu từ \texttt{20}, dữ liệu liên kết bắt đầu từ \texttt{30}. Chương trình mã hóa từng vectơ theo đúng thứ tự trong tệp và cộng dồn bản mã cùng thẻ vào một mã CRC-32. Mã này được so với giá trị \texttt{0xA9EC2C35}, tính trên máy tính từ toàn bộ cột bản mã của tệp đáp án. Với mỗi vectơ, chương trình còn kiểm tra giải mã đúng và từ chối thẻ bị lật một bit. Sau đó, bản mã và thẻ của năm độ dài dùng để đo hiệu năng, từ 0 đến 1~536 byte, được so với mã CRC-32 tính trước trên máy tính bằng mã C của PA0. Cuối cùng, chương trình kiểm tra giải mã thông điệp 1~536 byte.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Các mức kiểm chứng tính đúng đắn và kết quả}
+  \label{tab:verify}
+  \small
+  \begin{tabular}{|c|>{\raggedright\arraybackslash}p{3.3cm}|>{\raggedright\arraybackslash}p{3.0cm}|>{\raggedright\arraybackslash}p{2.0cm}|>{\raggedright\arraybackslash}p{2.6cm}|}
+    \hline
+    \textbf{Mức} & \textbf{Đối tượng} & \textbf{Đáp án so sánh} & \textbf{Môi trường} & \textbf{Kết quả} \\
+    \hline
+    1 & Khối \texttt{ascon\_round}: 1 vòng và 12 vòng & Hàm vòng C trên máy tính & XSim & Đúng; phát hiện lỗi cấy \\
+    \hline
+    2 & Lệnh \texttt{asconp} trên lõi: giải mã lệnh, 1 vòng, 12 vòng & Như mức 1 & XSim & Đúng \\
+    \hline
+    3 & PA0 (mã C) với 1~089 KAT: mã hóa, giải mã, từ chối & Tệp KAT chuẩn & Máy tính & 1~089/1~089 \\
+    \hline
+    4 & PA0, PA1 bản 1, PA1 bản 2 trên lõi với 1~089 KAT; PA1 bản 2 thêm 5 thông điệp dài & CRC-32 \texttt{0xA9EC2C35}; CRC-32 từ PA0 trên máy tính & XSim và kit PYNQ-Z2 & \texttt{0x600D600D}, CRC đúng, ở cả 3 phương án \\
+    \hline
+  \end{tabular}
+\end{table}
+
+% Đ5: kết quả trên kit + bảng VIO
+Trên cả XSim và kit, cả ba phương án đều cho mã trạng thái \texttt{0x600D600D}, và mã CRC-32 của cả ba đều bằng \texttt{0xA9EC2C35}. Như vậy, mã hóa, giải mã và từ chối thẻ sai đều đúng với 1~089 vectơ chuẩn trên phần cứng thật. Bảng~\ref{tab:vio} là giá trị đọc qua VIO của PA1 bản 2; các số chu kỳ trùng khít với kết quả mô phỏng. Kết quả đọc trên kit của PA0 và PA1 bản 1 cũng trùng khít với mô phỏng tương ứng.
+% HÌNH: ảnh chụp cửa sổ VIO của PA0 (08/12) và PA1 bản 2 (10/12).
+
+\begin{table}[htbp]
+  \centering
+  \caption{Giá trị đọc qua VIO trên kit của PA1 bản 2}
+  \label{tab:vio}
+  \begin{tabular}{|c|l|r|l|}
+    \hline
+    \textbf{Ô} & \textbf{Giá trị (hex)} & \textbf{Thập phân} & \textbf{Ý nghĩa} \\
+    \hline
+    0 & \texttt{600D600D} & -- & Mọi kiểm tra đúng \\
+    \hline
+    1 & \texttt{A9EC2C35} & -- & CRC-32 của 1~089 KAT, khớp đáp án \\
+    \hline
+    2 & \texttt{3EF} & 1~007 & Mã hóa 0 byte \\
+    \hline
+    3 & \texttt{45E} & 1~118 & Mã hóa 64 byte \\
+    \hline
+    4 & \texttt{58A} & 1~418 & Mã hóa 256 byte \\
+    \hline
+    5 & \texttt{A3A} & 2~618 & Mã hóa 1~024 byte \\
+    \hline
+    6 & \texttt{D5A} & 3~418 & Mã hóa 1~536 byte \\
+    \hline
+    7 & \texttt{EFC} & 3~836 & Giải mã 1~536 byte \\
+    \hline
+  \end{tabular}
+\end{table}
+% measurements.md, mục "PA1 bản 2 chốt (12/12)": XSim 3EF/45E/58A/A3A/D5A/EFC.
+% Kit 12/12: VIO trùng khít 8 giá trị XSim (bitstream chốt).
+
+% Đ6: giới hạn của kiểm chứng
+Bộ vectơ chuẩn chỉ gồm thông điệp và dữ liệu liên kết dài tối đa 32 byte, tức tối đa hai khối. Với các thông điệp dài hơn, đáp án là kết quả của PA0 chạy trên máy tính. PA0 là một cài đặt khác hẳn PA1 và đã đúng với toàn bộ 1~089 vectơ chuẩn, nên sự trùng khớp giữa hai phương án là bằng chứng đáng tin cậy. Tuy vậy, đây không phải vectơ chuẩn do nhóm tác giả Ascon công bố, và các thông điệp dài chỉ được kiểm tra với dữ liệu liên kết rỗng.
+
+% =====================================================================
+\section{Kết quả hiệu năng}
+\label{sec:exp-perf}
+
+% ---------------------------------------------------------------------
+\subsection{Phiên bản phần mềm thuần PA0}
+\label{subsec:perf-pa0}
+
+% Đ1: bảng PA0
+Bảng~\ref{tab:pa0} là số chu kỳ mã hóa của PA0 với ba mức tối ưu. Mức \texttt{-O3} nhanh nhất, đạt 91,0 chu kỳ mỗi byte với thông điệp 1~536 byte, nhờ trình biên dịch trải vòng lặp và giữ nhiều giá trị trong thanh ghi hơn. Đổi lại, mã Ascon dài 2~808 byte, so với 1~620 byte ở mức \texttt{-Os}. Mức \texttt{-O2} nằm giữa, với 117,3 chu kỳ mỗi byte; đây là mức dùng cho mọi phương án khi so sánh, để PA0 và PA1 được biên dịch cùng điều kiện.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Số chu kỳ mã hóa của PA0 (AD = 0, đã trừ chi phí đo)}
+  \label{tab:pa0}
+  \small
+  \setlength{\tabcolsep}{3pt}
+  \begin{tabular}{|c|r|r|r|r|r|r|r|r|}
+    \hline
+    \textbf{Cờ} & \textbf{0 B} & \textbf{64 B} & \textbf{256 B} & \textbf{1~024 B} & \textbf{1~536 B} & \textbf{c/B @1~536} & \textbf{c/B dài} & \textbf{Mã Ascon} \\
+    \hline
+    \texttt{-O2} & 4~883 & 12~207 & 34~119 & 121~767 & 180~199 & 117,3 & 114,1 & 2~502 B \\
+    \hline
+    \texttt{-O3} & 4~249 & 9~908 & 26~852 & 94~628 & 139~812 & 91,0 & 88,3 & 2~808 B \\
+    \hline
+    \texttt{-Os} & 5~839 & 15~211 & 43~327 & 155~791 & 230~767 & 150,2 & 146,4 & 1~620 B \\
+    \hline
+  \end{tabular}
+\end{table}
+% measurements.md, bảng PA0 (07/12). "Mã Ascon" = .text của ascon_round.o + ascon_aead.o (chưa có giải mã).
+
+% Đ2: giải thích chi phí PA0
+Với mức \texttt{-O2}, mã hóa thông điệp rỗng tốn 4~883 chu kỳ, chủ yếu cho hai lần Ascon-p$[12]$ ở khởi tạo và kết thúc. Mỗi khối 16 byte thêm vào tốn khoảng 1~826 chu kỳ, gồm một lần Ascon-p$[8]$ và phần đọc ghi dữ liệu. Phù hợp với phân tích ở Mục~\ref{subsec:pa0-round}, phần lớn thời gian nằm ở các vòng hoán vị.
+
+% ---------------------------------------------------------------------
+\subsection{Phương án dùng lệnh mở rộng PA1}
+\label{subsec:perf-pa1}
+
+% Đ1: bảng PA1
+Bảng~\ref{tab:pa1} so sánh số chu kỳ của hai bản PA1 với PA0. Với thông điệp 1~536 byte, PA1 bản 2 mã hóa trong 3~418 chu kỳ, tức 2,23 chu kỳ mỗi byte, nhanh hơn PA0 52,72 lần ở cùng mức tối ưu \texttt{-O2}. So với PA0 ở mức \texttt{-O3}, vốn nhanh nhất trong các bản C, hệ số tăng tốc là 40,90 lần. Giải mã 1~536 byte tốn 3~836 chu kỳ, nhanh hơn PA0 47,41 lần.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Số chu kỳ của PA0 và PA1 (\texttt{-O2}, AD = 0; tăng tốc = PA0 / PA1 bản 2)}
+  \label{tab:pa1}
+  \small
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{|l|r|r|r|r|r|r|}
+    \hline
+    \textbf{Phép đo} & \textbf{PA0} & \textbf{PA1 bản 1} & \textbf{PA1 bản 2} & \textbf{Tăng tốc} & \textbf{c/B PA0} & \textbf{c/B bản 2} \\
+    \hline
+    Mã hóa 0 B & 4~883 & 1~012 & 1~007 & 4,85 lần & -- & -- \\
+    \hline
+    Mã hóa 64 B & 12~207 & 3~138 & 1~118 & 10,92 lần & 190,7 & 17,47 \\
+    \hline
+    Mã hóa 256 B & 34~119 & 9~450 & 1~418 & 24,06 lần & 133,3 & 5,54 \\
+    \hline
+    Mã hóa 1~024 B & 121~767 & 34~698 & 2~618 & 46,51 lần & 118,9 & 2,56 \\
+    \hline
+    Mã hóa 1~536 B & 180~199 & 51~530 & 3~418 & 52,72 lần & 117,3 & 2,23 \\
+    \hline
+    Giải mã 1~536 B & 181~856 & 55~094 & 3~836 & 47,41 lần & 118,4 & 2,50 \\
+    \hline
+  \end{tabular}
+\end{table}
+% measurements.md: bảng PA1 bản 1 (09/12) và "PA1 bản 2 chốt (12/12)". PA0 giải mã = 181 856 (bench 1089 KAT, kit).
+% HÌNH gợi ý: biểu đồ c/B theo độ dài (PA0 -O2, PA1 bản 1, PA1 bản 2), trục tung log.
+
+% Đ2: mô hình chi phí
+Số chu kỳ của mỗi phương án có thể tách thành phần cố định và phần tỷ lệ với số khối. Phần tỷ lệ được tính từ hiệu số chu kỳ giữa 1~536 và 1~024 byte, tương ứng 32 khối. Mỗi khối 16 byte tốn khoảng 1~826 chu kỳ ở PA0, 526 chu kỳ ở PA1 bản 1 và 25 chu kỳ ở PA1 bản 2. Phần cố định, đo bằng thông điệp rỗng, giảm từ 4~883 chu kỳ ở PA0 xuống 1~012 chu kỳ ở PA1 bản 1 và 1~007 chu kỳ ở PA1 bản 2.
+
+% Đ3: bản 1 – Amdahl
+PA1 bản 1 chỉ nhanh hơn PA0 3,50 lần với thông điệp 1~536 byte, dù hoán vị đã chuyển sang phần cứng. Trong 526 chu kỳ của mỗi khối, phần Ascon-p$[8]$ bằng lệnh mới chỉ chiếm khoảng 60 chu kỳ, gồm tám lệnh \texttt{asconp}, hai mươi lệnh nạp lưu trạng thái và các lệnh \texttt{nop}. Khoảng 466 chu kỳ còn lại là mã C bao quanh: đọc ghi từng byte theo thứ tự little-endian và các phép dịch 64 bit trên RV32. Đây là minh họa trực tiếp của định luật Amdahl đã nêu ở Mục~\ref{subsec:pa1-v1}.
+
+% Đ4: bản 2
+PA1 bản 2 giải quyết phần mã bao quanh bằng các vòng lặp hợp ngữ. Thân vòng lặp mã hóa có 23 lệnh. Theo Bảng~\ref{tab:latency}, 22 lệnh đầu tốn một chu kỳ mỗi lệnh và lệnh rẽ nhánh quay lại tốn ba chu kỳ, tổng cộng 25 chu kỳ, khớp với số đo. Với thông điệp dài, chi phí mỗi byte còn 1,56 chu kỳ, và hệ số tăng tốc so với PA0 tiệm cận tỷ số $1~826/25 \approx 73$ lần.
+% 1 826 / 25 = 73,0; long = (3 418 − 2 618) / 512 = 1,5625 (measurements.md).
+
+% Đ4b: căn lề đích nhảy
+Số chu kỳ của vòng lặp phụ thuộc vào địa chỉ của lệnh đầu vòng. Ở lần đo đầu tiên, vòng lặp mã hóa tốn 26 chu kỳ mỗi khối, nhiều hơn mô hình một chu kỳ. Mã máy cho thấy đích nhảy nằm ở địa chỉ \texttt{0x90A}, không chia hết cho 4, và lệnh tại đó là lệnh \texttt{lw} 32 bit nằm vắt qua hai từ nhớ. Bộ nạp lệnh của lõi đọc từng từ 32 bit, nên phải chờ thêm một lần đọc mới có đủ lệnh, đúng như chú thích của Bảng~\ref{tab:latency}. Đồ án thêm chỉ thị \texttt{.balign 4} trước nhãn đầu của cả ba vòng lặp hợp ngữ. Chỉ thị này buộc lệnh đầu vòng nằm ở địa chỉ chia hết cho 4, nên số chu kỳ không còn phụ thuộc vào thứ tự liên kết các tệp mã. Các số liệu của PA1 bản 2 trong chương này là của bản đã căn lề.
+% Lần đầu (10/12, kit): 3 519 chu kỳ @1536, 26 chu kỳ/khối; đích 0x90A (objdump sw/build/firmware.elf). RTL: cv32e40p_aligner.sv BRANCH_MISALIGNED.
+
+% Đ5: thông điệp ngắn
+Với thông điệp ngắn, hệ số tăng tốc thấp hơn vì phần cố định chiếm ưu thế. Ở 64 byte, khoảng 1~007 trong 1~118 chu kỳ của PA1 bản 2 là phần cố định, nên hệ số tăng tốc chỉ đạt 10,92 lần. Phần cố định này gồm hai lần Ascon-p$[12]$ bằng lệnh mới và phần mã C của khởi tạo, khối cuối và kết thúc, vẫn đọc ghi dữ liệu theo từng byte.
+
+% =====================================================================
+\section{Tài nguyên phần cứng và định thời}
+\label{sec:exp-res}
+
+% Đ1: bảng tài nguyên cùng hệ thống
+Bảng~\ref{tab:resources} so sánh tài nguyên sau triển khai của hệ thống trước và sau khi thêm lệnh mở rộng. Hai cấu hình giống nhau ở mọi phần ngoài lõi, kể cả VIO, nên chênh lệch phản ánh đúng phần thêm vào lõi. Lệnh mới làm tăng 704 LUT và 11 FF, trong khi số BRAM và DSP không đổi.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Tài nguyên và định thời sau triển khai của toàn hệ thống (25~MHz)}
+  \label{tab:resources}
+  \begin{tabular}{|l|r|r|r|}
+    \hline
+    \textbf{Chỉ số} & \textbf{Lõi gốc} & \textbf{Lõi có lệnh \texttt{asconp}} & \textbf{Chênh lệch} \\
+    \hline
+    LUT & 5~651 & 6~355 & +704 \\
+    \hline
+    FF & 4~605 & 4~616 & +11 \\
+    \hline
+    BRAM & 8 & 8 & 0 \\
+    \hline
+    DSP & 5 & 5 & 0 \\
+    \hline
+    WNS (ns) & 19,615 & 19,860 & +0,245 \\
+    \hline
+    WHS (ns) & 0,058 & 0,049 & \\
+    \hline
+    Tần số tối đa ước lượng & 49,1~MHz & 49,7~MHz & \\
+    \hline
+  \end{tabular}
+\end{table}
+% measurements.md: dòng 09/12 (5651/4605, WNS 19,615) và 10/12 (6355/4616, WNS 19,860); TNS/THS = 0.
+
+% Đ2: % so với lõi gốc
+So với riêng lõi gốc, vốn dùng 4~238 LUT và 2~062 FF, mức tăng tương đương 16,6\% LUT và 0,53\% FF. Báo cáo phân cấp của Vivado cho lõi mới là 5~014 LUT và 2~073 FF, tức tăng 776 LUT (18,3\%). Chênh lệch giữa hai cách tính đến từ việc số liệu lõi gốc được đo trong một cấu hình hệ thống khác, chưa có VIO, nên công cụ tối ưu xuyên ranh giới các khối theo cách khác. Do đó, mức tăng LUT của lõi nằm trong khoảng 16,6\% đến 18,3\%.
+% measurements.md: mốc cpu_i 4238/2062 (06/12); cpu_i PA1 5014/2073 (10/12); ghi chú ⚠️ 11/12.
+
+% Đ3: vì sao FF tăng ít
+Số FF gần như không đổi vì trạng thái 320 bit nằm trong các thanh ghi sẵn có của tập thanh ghi. Phần FF tăng thêm chủ yếu là hai thanh ghi đường ống mới cho tín hiệu cho phép và hằng số vòng. Phần LUT tăng thêm gồm mạch tổ hợp của một vòng hoán vị và bộ chọn dữ liệu ghi cho mười thanh ghi trạng thái; trong báo cáo phân cấp, Vivado gộp khối \texttt{ascon\_round} vào khối tập thanh ghi.
+
+% Đ4: định thời
+Cả hai cấu hình đều đạt định thời ở 25~MHz, với WNS và WHS dương, tổng độ âm bằng 0. WNS không giảm sau khi thêm lệnh, cho thấy đường găng của hệ thống không đi qua khối \texttt{ascon\_round}. Tần số tối đa ước lượng theo công thức~\eqref{eq:fmax} khoảng 49~MHz cho cả hai cấu hình; WNS dao động nhỏ giữa các lần triển khai do vị trí đặt và đi dây khác nhau.
+% measurements.md: WNS dao động 19,0–19,6 giữa các lần impl (09/12).
+
+% Đ5: VIO
+Tài nguyên của VIO, mạch gỡ lỗi đi kèm và các ô kết quả là công cụ đo, không thuộc lõi. So với hệ thống chưa có VIO, phần này chiếm thêm 1~355 LUT và 2~501 FF, và được giữ giống nhau trong cả hai cấu hình của Bảng~\ref{tab:resources}.
+% measurements.md dòng 08/12: +1 355 LUT / +2 501 FF so với 29/11.
+
+% =====================================================================
+\section{So sánh với công trình của Steinegger và Primas}
+\label{sec:exp-compare}
+
+% Đ1: điều kiện so sánh
+Công trình của Steinegger và Primas dùng Ascon-128 phiên bản 1.2 trên lõi RI5CY và đánh giá diện tích trên ASIC \cite{steinegger2020}. Vì khác thuật toán, khác lõi và khác công nghệ, đồ án chỉ so sánh các chỉ số không phụ thuộc công nghệ: số chu kỳ mỗi byte, hệ số tăng tốc và mức tăng tài nguyên tương đối so với lõi gốc. Bảng~\ref{tab:compare} tóm tắt kết quả.
+
+\begin{table}[htbp]
+  \centering
+  \caption{So sánh số chu kỳ mỗi byte với công trình của Steinegger và Primas}
+  \label{tab:compare}
+  \small
+  \begin{tabular}{|>{\raggedright\arraybackslash}p{6.2cm}|r|r|r|}
+    \hline
+    \textbf{Phương án} & \textbf{64 B} & \textbf{1~536 B} & \textbf{Thông điệp dài} \\
+    \hline
+    Bài báo, C \texttt{-O3} (Ascon-128 v1.2, RI5CY) & 164,3 & 110,6 & 108,3 \\
+    \hline
+    Đồ án, PA0 C \texttt{-O3} (Ascon-AEAD128, CV32E40P) & 154,8 & 91,0 & 88,3 \\
+    \hline
+    Bài báo, hợp ngữ + lệnh mở rộng & 4,2 & 2,2 & 2,1 \\
+    \hline
+    Đồ án, PA1 bản 2 & 17,47 & 2,23 & 1,56 \\
+    \hline
+  \end{tabular}
+\end{table}
+% measurements.md, mục "So với bài (1)" và mục "PA1 bản 2 chốt (12/12)". Bài (1): Bảng hiệu năng AEAD.
+
+% Đ2: thông điệp dài
+Với thông điệp dài, PA1 bản 2 đạt 1,56 chu kỳ mỗi byte, so với 2,1 của bài báo. Một phần khác biệt đến từ thuật toán: Ascon-AEAD128 dùng tám vòng cho mỗi khối 16 byte, tức 0,5 vòng mỗi byte, còn Ascon-128 dùng sáu vòng cho mỗi khối 8 byte, tức 0,75 vòng mỗi byte. Tính theo khối, vòng lặp của đồ án tốn 25 chu kỳ cho 16 byte, còn vòng lặp của bài báo tốn 15 chu kỳ cho 8 byte. Với thông điệp 1~536 byte, hai kết quả gần bằng nhau: 2,23 và 2,2 chu kỳ mỗi byte.
+% bài (1): 15 chu kỳ/khối mã hoá (notes/reading/paper1.md).
+
+% Đ3: thông điệp ngắn
+Với thông điệp 64 byte, đồ án chậm hơn đáng kể: 17,47 so với 4,2 chu kỳ mỗi byte. Nguyên nhân là phần khởi tạo, khối cuối và kết thúc của đồ án vẫn viết bằng C và đọc ghi dữ liệu theo từng byte, trong khi bài báo viết toàn bộ chế độ bằng hợp ngữ. Phần cố định khoảng 1~007 chu kỳ này chiếm phần lớn thời gian khi thông điệp ngắn.
+
+% Đ4: tài nguyên
+Về tài nguyên, lệnh mở rộng của bài báo tăng 4,7~kGE, khoảng 10\% diện tích lõi RI5CY trên ASIC \cite{steinegger2020}. Lệnh của đồ án tăng 16,6\% đến 18,3\% số LUT và 0,53\% số FF của lõi CV32E40P trên FPGA. Hai con số dùng đơn vị khác nhau nên không so sánh trực tiếp được, nhưng cả hai đều cho thấy chi phí phần cứng ở mức một phần nhỏ của lõi, đổi lấy mức tăng tốc hàng chục lần.
+% bài (1), Bảng 1: lõi 45,6 kGE, thêm 4,2 + 0,5 kGE.
+
+% =====================================================================
+\section*{Kết chương}
+\addcontentsline{toc}{section}{Kết chương}
+
+Chương này đã đánh giá các phương án trên kit PYNQ-Z2. Về tính đúng đắn, cả PA0 và hai bản PA1 đều đúng với toàn bộ 1~089 vectơ kiểm thử chuẩn, gồm mã hóa, giải mã và từ chối thẻ sai, trên cả mô phỏng và phần cứng, với số chu kỳ trùng khít giữa hai môi trường. Về hiệu năng, PA1 bản 2 mã hóa thông điệp 1~536 byte trong 3~418 chu kỳ, nhanh hơn PA0 52,72 lần ở cùng mức tối ưu và 40,90 lần so với bản C nhanh nhất, tương đương kết quả của Steinegger và Primas. Về chi phí, lệnh mới tăng 704 LUT và 11 FF, không làm giảm tần số tối đa của hệ thống. Chương~6 tổng kết các kết quả và nêu hướng phát triển.
+
+\end{document}

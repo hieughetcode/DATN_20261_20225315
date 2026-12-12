@@ -16,3 +16,6 @@ ref/papers/
 ref/repos/
 # Build output (sinh ra từ sw/, không commit)
 sw/build/
+# Thư mục ra của hw/scripts (không commit)
+build_sim/
+build_hw/

@@ -1,43 +1,67 @@
 \documentclass[../DoAn.tex]{subfiles}
 \begin{document}
 
-% =====================================================================
-% CHƯƠNG 1 – GIỚI THIỆU ĐỀ TÀI  (bản nháp rút gọn, mentor viết 07/12/2026)
-% Template SOICT: 3–6 trang, 5 mục; mỗi đoạn 1 ý chính. Bản này nhắm ~3 trang.
-% Không đưa số liệu đo vào chương này (để dành Chương 2/5).
-% Người học cần: đọc kỹ, sửa theo giọng mình, bảo vệ được từng câu.
-% Mục "Đóng góp của đồ án" tạm bỏ: chỉ thêm khi đã có kết quả PA1.
-% =====================================================================
-
 \section{Đặt vấn đề}
 \label{sec:dvd}
 
-% (1) Bối cảnh → AEAD → mật mã hạng nhẹ → Ascon
-Các thiết bị Internet vạn vật (IoT) như đồng hồ thông minh, khoá cửa điện tử hay cảm biến sức khoẻ liên tục truyền dữ liệu cá nhân qua mạng, nên cần được mã hoá xác thực (Authenticated Encryption with Associated Data -- AEAD) để vừa giữ bí mật vừa phát hiện được khi dữ liệu bị sửa đổi. Do bộ xử lý của các thiết bị này nhỏ, chạy bằng pin và ít bộ nhớ, NIST đã chuẩn hoá Ascon làm chuẩn mật mã hạng nhẹ trong tài liệu SP 800-232 \cite{sp800232}, với thuật toán mã hoá xác thực Ascon-AEAD128 xây dựng trên hoán vị Ascon-p.
+% Bối cảnh
+Internet vạn vật (Internet of Things -- IoT) đang được ứng dụng trong nhiều lĩnh vực của đời sống. Các thiết bị IoT như đồng hồ thông minh, khóa cửa điện tử và cảm biến sức khỏe thường xuyên trao đổi dữ liệu cá nhân qua mạng. Vì vậy, dữ liệu truyền đi cần được bảo đảm cả tính bí mật lẫn tính toàn vẹn. Hai yêu cầu này được đáp ứng đồng thời bởi các thuật toán mã hóa xác thực có dữ liệu liên kết (Authenticated Encryption with Associated Data -- AEAD). Tuy nhiên, thiết bị IoT thường nhỏ gọn, tiêu thụ ít năng lượng và có tài nguyên phần cứng hạn chế, nên khó triển khai các thuật toán mã hóa thông dụng \cite{sp800232}. Để giải quyết vấn đề này, Viện Tiêu chuẩn và Công nghệ Quốc gia Hoa Kỳ (National Institute of Standards and Technology -- NIST) đã ban hành tiêu chuẩn SP 800-232 vào năm 2025, chuẩn hóa họ thuật toán mật mã hạng nhẹ Ascon, trong đó có thuật toán mã hóa xác thực Ascon-AEAD128 \cite{sp800232}.
 
-% (2) Mô tả bài toán
-Tuy vậy, hoán vị Ascon-p làm việc trên các từ 64 bit, trong khi phần lớn bộ xử lý nhúng chỉ có thanh ghi 32 bit và không có lệnh xoay bit. Mỗi phép toán của hoán vị phải tách thành nhiều lệnh, khiến hoán vị chiếm phần lớn thời gian thực thi của thuật toán. Bài toán của đồ án là tăng tốc Ascon-AEAD128 theo chuẩn SP 800-232 trên bộ xử lý RISC-V bằng phương pháp mở rộng tập lệnh, với chi phí phần cứng tăng thêm nhỏ.
+% Khó khăn khi triển khai → bài toán
+Tuy đã được chuẩn hóa, Ascon khó đạt hiệu năng cao trên các bộ xử lý nhúng 32 bit không có lệnh xoay bit, do thuật toán được thiết kế trên các từ 64 bit. Thành phần tính toán chính của Ascon là hoán vị Ascon-p, trong đó lớp khuếch tán tuyến tính sử dụng nhiều phép xoay phải trên từ 64 bit. Tập lệnh cơ sở RV32I của RISC-V không có lệnh xoay bit, nên mỗi phép xoay phải được thay bằng một chuỗi lệnh dịch bit và lệnh OR trên hai nửa 32 bit của từ. Hoán vị Ascon-p được gọi lại cho mọi khối dữ liệu, trong khi phần xử lý còn lại của mỗi khối chỉ gồm các phép XOR đơn giản (Mục~\ref{subsec:aead128}). Do đó, hoán vị chiếm phần lớn thời gian mã hóa và giải mã. Hệ quả là thời gian xử lý mỗi gói tin kéo dài, làm tăng năng lượng tiêu thụ và gây khó khăn cho các ứng dụng yêu cầu độ trễ thấp. Từ thực tế trên, bài toán đặt ra là tăng tốc Ascon-AEAD128 trên bộ xử lý RISC-V bằng phương pháp mở rộng tập lệnh (Instruction Set Extension -- ISE).
 
-% (3) Lý do chọn + ý nghĩa
-Bài toán được lựa chọn vì Ascon vừa trở thành chuẩn và sẽ được triển khai rộng rãi trên thiết bị nhúng, trong khi RISC-V là kiến trúc mở cho phép tự bổ sung lệnh chuyên dụng vào lõi xử lý \cite{survey}. Giải quyết bài toán giúp các thiết bị giá rẻ sử dụng được chuẩn mật mã chính thức với thời gian và năng lượng thấp hơn mà không cần thêm bộ đồng xử lý, đồng thời cung cấp một đánh giá có thể tái hiện trên lõi RISC-V mã nguồn mở và FPGA.
-
-\section{Các giải pháp hiện tại và hạn chế}
-\label{sec:giaiphap}
-
-Các nghiên cứu hiện nay tăng tốc Ascon theo ba hướng. Hướng tối ưu phần mềm không cần sửa phần cứng nhưng bị giới hạn bởi tập lệnh 32 bit \cite{steinegger2020}. Hướng bộ đồng xử lý gắn trên bus tính hoán vị rất nhanh nhưng cần thanh ghi trạng thái riêng, tốn diện tích và tốn thời gian truyền dữ liệu qua bus. Hướng mở rộng tập lệnh (Instruction Set Extension -- ISE) tích hợp lệnh mới vào đường ống của lõi và dùng chung tập thanh ghi, nhờ đó tận dụng tài nguyên sẵn có và không truyền dữ liệu qua bus \cite{gewehr2024}. Tiêu biểu cho hướng này, Steinegger và Primas đề xuất một lệnh Ascon-p gắn với tập thanh ghi của lõi RI5CY, nhanh hơn nhiều lần so với phần mềm với chi phí phần cứng nhỏ \cite{steinegger2020}; một số nghiên cứu khác đánh giá lệnh mở rộng cho nhiều thuật toán mật mã hạng nhẹ cùng lúc \cite{cheng2023, gewehr2024}.
-
-Các giải pháp này còn ba hạn chế. Thứ nhất, thiết kế của Steinegger và Primas dành cho Ascon phiên bản 1.2, trong khi chuẩn SP 800-232 đã thay đổi thứ tự byte, kích thước khối và giá trị khởi tạo. Thứ hai, thiết kế được đánh giá trên ASIC với lõi RI5CY, chưa có đánh giá trên FPGA với lõi kế nhiệm CV32E40P. Thứ ba, các nghiên cứu khác có phạm vi rộng nên không đi sâu vào việc tích hợp lệnh Ascon-p vào một lõi cụ thể.
-
-\section{Mục tiêu và định hướng giải pháp}
+\section{Mục tiêu và phạm vi đề tài}
 \label{sec:muctieu}
 
-Mục tiêu của đồ án là chuyển lệnh mở rộng Ascon-p của Steinegger và Primas sang lõi CV32E40P trên kit FPGA PYNQ-Z2 cho Ascon-AEAD128 theo chuẩn SP 800-232, rồi đánh giá mức tăng tốc và chi phí phần cứng.
+% Hai hướng đầu (phần mềm, bộ đồng xử lý) và hạn chế
+Để tăng tốc Ascon trên thiết bị nhúng, các nghiên cứu hiện nay đi theo ba hướng chính. Hướng thứ nhất là tối ưu phần mềm. Hướng này không cần thay đổi phần cứng nhưng hiệu năng vẫn bị giới hạn bởi tập lệnh sẵn có của bộ xử lý \cite{steinegger2020}. Hướng thứ hai là gắn thêm bộ đồng xử lý (coprocessor) chuyên dụng vào hệ thống bus. Bộ đồng xử lý tính hoán vị nhanh nhưng cần tập thanh ghi trạng thái riêng, làm tăng diện tích và tốn thời gian chuyển dữ liệu qua bus \cite{steinegger2020}.
 
-Ứng với ba hạn chế trên, đồ án (i) cài đặt thuật toán đúng chuẩn mới, kiểm tra bằng bộ vector kiểm tra chuẩn (Known Answer Test -- KAT) và điều chỉnh khối tính toán theo thứ tự byte mới; (ii) xây dựng hệ thống trên chip tối giản gồm lõi CV32E40P và bộ nhớ BRAM trên FPGA, so sánh phương án C thuần (PA0) với phương án có lệnh mở rộng (PA1); (iii) tập trung vào chi tiết tích hợp lệnh vào bộ giải mã, tập thanh ghi và tầng thực thi của lõi. Kết quả được đánh giá qua số chu kỳ trên mỗi byte, hệ số tăng tốc, tỉ lệ tăng tài nguyên FPGA và tần số tối đa.
+% Hướng ISE, công trình tiêu biểu
+Hướng thứ ba là ISE, tức bổ sung lệnh chuyên dụng trực tiếp vào đường ống của lõi xử lý \cite{survey}. Điển hình là nghiên cứu của Steinegger và Primas, đề xuất một lệnh thực hiện các vòng của hoán vị Ascon-p cho lõi RISC-V RI5CY \cite{steinegger2020}. Trong thiết kế này, trạng thái của Ascon được giữ cố định trong tập thanh ghi đa dụng, nên không cần thanh ghi riêng và không phải truyền dữ liệu qua bus. Lệnh mới tăng tốc nhiều lần so với phần mềm, trong khi diện tích tăng thêm chỉ bằng khoảng một nửa một bộ đồng xử lý Ascon. Một số công trình khác bổ sung các lệnh nhỏ hơn, mỗi lệnh chỉ thực hiện một phần của vòng hoán vị, chẳng hạn một hàm của lớp khuếch tán tuyến tính \cite{cheng2023, gewehr2024}. Cách tiếp cận này không cần giữ trạng thái cố định trong thanh ghi, nhưng mức tăng tốc thấp hơn so với lệnh thực hiện trọn vòng hoán vị.
+% Đã đối chiếu: bài (1) abstract "about half the area of dedicated Ascon co-processor designs";
+% bài (3) dùng Xascon của bài (2): "sigma functions can be computed directly with two instructions",
+% Ascon nhanh hơn 2,45 lần (abstract bài (3)) so với ~50 lần của bài (1).
+
+% Khoảng trống nghiên cứu
+Tuy nhiên, công trình của Steinegger và Primas được thực hiện cho Ascon-128 phiên bản 1.2 trước khi chuẩn hóa, trên lõi RI5CY, và đánh giá diện tích theo công nghệ ASIC. Chuẩn SP 800-232 dựa trên biến thể Ascon-128a với khối dữ liệu 128 bit thay vì 64 bit, đồng thời chuyển thứ tự byte từ big-endian sang little-endian \cite{sp800232}. Do đó, hướng tiếp cận này cần được đánh giá lại với chuẩn mới, trên lõi CV32E40P hiện hành và trên nền tảng FPGA.
+
+% Mục tiêu
+Đồ án kế thừa hướng tiếp cận của Steinegger và Primas. Mục tiêu của đồ án là tăng tốc Ascon-AEAD128 theo chuẩn SP 800-232 trên lõi RISC-V CV32E40P bằng một lệnh mở rộng thực hiện hoán vị Ascon-p, với trạng thái được giữ trong tập thanh ghi đa dụng. Thiết kế được kiểm chứng tính đúng đắn và đánh giá hiệu năng, tài nguyên trên kit FPGA PYNQ-Z2.
+
+% Phạm vi
+Phạm vi của đồ án được giới hạn như sau. Về thuật toán, đồ án chỉ xét Ascon-AEAD128, không xét các hàm băm và hàm đầu ra mở rộng trong cùng chuẩn. Về phần cứng, thiết kế dựa trên lõi CV32E40P với tập lệnh RV32IMC. Chương trình chạy trực tiếp trên lõi, không qua hệ điều hành (bare-metal). Khả năng chống tấn công kênh kề (side-channel) và tấn công chèn lỗi nằm ngoài phạm vi đồ án.
+
+\section{Định hướng giải pháp}
+\label{sec:giaiphap}
+
+% Hướng tiếp cận
+Xuất phát từ điểm nghẽn tại hoán vị Ascon-p, đồ án tiếp cận bài toán theo phương pháp đồng thiết kế phần cứng -- phần mềm (Hardware/Software Co-design). Phần tính toán nặng nhất là hoán vị Ascon-p được chuyển xuống phần cứng dưới dạng một lệnh mới của lõi xử lý. Các bước còn lại của thuật toán vẫn được thực hiện bằng phần mềm và gọi lệnh mới khi cần tính hoán vị.
+
+% Giải pháp cụ thể
+Theo định hướng trên, giải pháp cụ thể là thiết kế một lệnh mở rộng thực hiện trọn một vòng hoán vị Ascon-p, thay cho chuỗi dài các lệnh dịch bit và lệnh logic. Trạng thái của Ascon được giữ sẵn trong các thanh ghi của lõi, nên lệnh tính trực tiếp trên các thanh ghi này mà không phải nạp hay lưu dữ liệu qua bộ nhớ. Ở phía phần mềm, lệnh mới được chèn vào chương trình C qua hợp ngữ nội tuyến (inline assembly), nên không cần sửa đổi trình biên dịch.
+
+% Kết quả kỳ vọng
+Sản phẩm của đồ án gồm một hệ thống trên chip (System-on-Chip -- SoC) chạy trên kit FPGA và chương trình Ascon-AEAD128 viết bằng ngôn ngữ C sử dụng lệnh mới. Với định hướng trên, số lệnh cần thực thi cho hoán vị Ascon-p giảm đi nhiều lần. Kết quả kỳ vọng là thời gian mã hóa và giải mã được rút ngắn, trong khi tài nguyên phần cứng tăng thêm ở mức nhỏ so với lõi gốc.
+
+\section{Đóng góp của đồ án}
+\label{sec:donggop}
+
+% Chỉ ghi việc đã làm xong. Làm xong E2/E1 thì thêm ý.
+Đồ án có các đóng góp chính sau. Thứ nhất, đồ án thiết kế và tích hợp vào lõi CV32E40P một lệnh mở rộng thực hiện hoán vị Ascon-p, phù hợp với Ascon-AEAD128 theo chuẩn SP 800-232. Thứ hai, đồ án xây dựng phần mềm Ascon-AEAD128 sử dụng lệnh mới, trong đó các vòng lặp xử lý khối được viết bằng hợp ngữ để giữ trạng thái trong thanh ghi và tránh xung đột dữ liệu. Thứ ba, đồ án xây dựng một SoC tối giản trên kit PYNQ-Z2, cho phép kiểm chứng tính đúng đắn bằng bộ vectơ kiểm thử chuẩn và đo số chu kỳ thực thi trực tiếp trên phần cứng. Cuối cùng, đồ án đánh giá định lượng hiệu năng và tài nguyên của lệnh mở rộng so với phiên bản phần mềm thuần trên cùng hệ thống.
 
 \section{Bố cục đồ án}
 \label{sec:bocuc}
 
-Phần còn lại của đồ án được tổ chức như sau. Chương 2 trình bày nền tảng lý thuyết về Ascon-AEAD128, kiến trúc tập lệnh RISC-V và lõi CV32E40P. Chương 3 trình bày giải pháp đề xuất, gồm kiến trúc hệ thống trên chip và thiết kế lệnh Ascon-p. Chương 4 phân tích lý thuyết số chu kỳ và ảnh hưởng của lệnh mới tới đường ống của lõi. Chương 5 trình bày kết quả thực nghiệm và so sánh với nghiên cứu trước. Chương 6 tổng kết đồ án và đề xuất hướng phát triển.
+Phần còn lại của đồ án được tổ chức như sau.
+
+Chương 2 trình bày tổng quan về kiến trúc tập lệnh RISC-V và cơ chế mở rộng tập lệnh, thuật toán mã hóa xác thực Ascon-AEAD128 cùng hoán vị Ascon-p, và khảo sát các công trình liên quan.
+
+Chương 3 giới thiệu các công nghệ nền tảng được sử dụng, gồm ngôn ngữ mô tả phần cứng SystemVerilog, lõi xử lý CV32E40P và giao thức bus OBI, kit FPGA PYNQ-Z2 cùng công cụ Vivado, và bộ công cụ biên dịch GCC cho RISC-V.
+
+Chương 4 trình bày quá trình thiết kế và triển khai hệ thống. Nội dung gồm thiết kế SoC thử nghiệm, phiên bản phần mềm thuần làm mốc, thiết kế lệnh mở rộng và khối tính hoán vị Ascon-p, cách tích hợp lệnh vào đường ống của lõi, và phần mềm Ascon-AEAD128 sử dụng lệnh mới.
+
+Chương 5 trình bày môi trường thực nghiệm và các kết quả đạt được. Các đánh giá gồm kiểm chứng tính đúng đắn bằng bộ vectơ kiểm thử chuẩn, so sánh số chu kỳ thực thi giữa các phiên bản, và thống kê tài nguyên phần cứng khi triển khai trên kit FPGA.
+
+Chương 6 tổng kết các kết quả và đóng góp của đồ án, nêu các hạn chế và đề xuất hướng phát triển tiếp theo.
 
 \end{document}
