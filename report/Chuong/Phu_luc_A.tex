@@ -1,0 +1,226 @@
+\documentclass[../DoAn.tex]{subfiles}
+\begin{document}
+
+\lstdefinestyle{ma}{basicstyle=\ttfamily\scriptsize, frame=single, breaklines=true, columns=fullflexible, keepspaces=true, showstringspaces=false}
+\renewcommand{\lstlistingname}{Mã nguồn}
+
+Phụ lục này liệt kê mã RTL của lệnh mở rộng \texttt{asconp}: khối tính một vòng hoán vị (Mã nguồn~\ref{lst:round}), gói tham số và khối nhiều vòng (Mã nguồn~\ref{lst:rounds}), cùng các thay đổi trong bốn tệp của lõi CV32E40P, gồm bộ giải mã (Mã nguồn~\ref{lst:dec}), tầng ID (Mã nguồn~\ref{lst:id}), tập thanh ghi (Mã nguồn~\ref{lst:rf}) và khối điều khiển (Mã nguồn~\ref{lst:ctrl}). Dòng bắt đầu bằng dấu cộng là dòng thêm vào, dòng bắt đầu bằng dấu trừ là dòng bị bỏ so với lõi gốc, dấu ba chấm ngăn cách các vị trí khác nhau trong tệp. Các chú thích trong mã đã được lược bỏ.
+
+\begin{lstlisting}[style=ma, language=Verilog, caption={Khối tính một vòng hoán vị \texttt{ascon\_round}}, label={lst:round}]
+module ascon_round (
+    input logic [4:0][63:0] s_i,
+    input logic [7:0] c_i,
+    output logic [4:0][63:0] s_o
+);
+
+    function automatic logic [63:0] rotr(input logic [63:0] x, input int n);
+        return (x >> n) | (x << (64 - n));
+    endfunction
+
+    logic [63:0] x0, x1, x2, x3, x4;
+    logic [63:0] t0, t1, t2, t3, t4;
+
+    always_comb begin
+
+        x0 = s_i[0]; x1 = s_i[1]; x2 = s_i[2]; x3 = s_i[3]; x4 = s_i[4];
+
+        x2 = x2 ^ c_i;
+
+        x0 = x0 ^ x4;
+        x4 = x4 ^ x3;
+        x2 = x2 ^ x1;
+
+        t0 = ~x0 & x1;
+        t1 = ~x1 & x2;
+        t2 = ~x2 & x3;
+        t3 = ~x3 & x4;
+        t4 = ~x4 & x0;
+
+        x0 = x0 ^ t1;
+        x1 = x1 ^ t2;
+        x2 = x2 ^ t3;
+        x3 = x3 ^ t4;
+        x4 = x4 ^ t0;
+
+        x1 = x1 ^ x0;
+        x0 = x0 ^ x4;
+        x3 = x3 ^ x2;
+        x2 = ~x2;
+
+        x0 = x0 ^ rotr(x0, 19) ^ rotr(x0, 28);
+        x1 = x1 ^ rotr(x1, 61) ^ rotr(x1, 39);
+        x2 = x2 ^ rotr(x2, 1) ^ rotr(x2, 6);
+        x3 = x3 ^ rotr(x3, 10) ^ rotr(x3, 17);
+        x4 = x4 ^ rotr(x4, 7) ^ rotr(x4, 41);
+
+        s_o[0] = x0; s_o[1] = x1; s_o[2] = x2; s_o[3] = x3; s_o[4] = x4;
+end
+
+endmodule
+\end{lstlisting}
+
+\begin{lstlisting}[style=ma, caption={Gói tham số \texttt{ascon\_pkg} và khối nhiều vòng \texttt{ascon\_rounds}}, label={lst:rounds}]
+package ascon_pkg;
+  parameter int unsigned ASCON_ROUNDS = `ASCON_CFG_ROUNDS;
+  parameter bit          ASCON_HAZARD = `ASCON_CFG_HAZARD;
+
+  function automatic logic is_state_reg(input logic [5:0] addr);
+    logic [31:0] mask;
+    mask = 32'hF003_F000;
+    return ~addr[5] & mask[addr[4:0]];
+  endfunction
+endpackage
+
+module ascon_rounds #(
+    parameter int unsigned N = 1
+) (
+    input  logic [4:0][63:0] s_i,
+    input  logic [7:0]       rc_i,
+    input  logic [2:0]       rounds_i,
+    output logic [4:0][63:0] s_o
+);
+    logic [4:0][63:0] st [0:N];
+    assign st[0] = s_i;
+
+    for (genvar k = 0; k < N; k++) begin : gen_round
+        ascon_round round_i (
+            .s_i (st[k]),
+            .c_i (rc_i - 8'(15 * k)),
+            .s_o (st[k+1])
+        );
+    end
+
+    always_comb begin
+        s_o = st[N];
+        for (int k = 0; k < N - 1; k++)
+            if (rounds_i == 3'(k)) s_o = st[k+1];
+    end
+endmodule
+\end{lstlisting}
+
+\begin{lstlisting}[style=ma, caption={Thay đổi trong \texttt{cv32e40p\_decoder.sv}}, label={lst:dec}]
+-  input  logic [31:0] mcounteren_i
++  input  logic [31:0] mcounteren_i,
++  output logic          ascon_en_o,
++  output logic          ascon_en_dec_o,
++  output logic  [2:0]   ascon_rounds_o,
++  output logic  [7:0]   ascon_rc_o
+...
++  logic       ascon_en;
+...
++    ascon_en                       = 1'b0;
+...
++        end else if (instr_rdata_i[14:12] == 3'b011 &&
++                     32'(instr_rdata_i[30:28]) < ascon_pkg::ASCON_ROUNDS) begin
++          ascon_en = 1'b1;
+...
++  assign ascon_en_o     = (deassert_we_i) ? 1'b0 : ascon_en;
++  assign ascon_en_dec_o = ascon_en;
++  assign ascon_rounds_o = instr_rdata_i[30:28];
++  assign ascon_rc_o     = instr_rdata_i[27:20];
+\end{lstlisting}
+
+\begin{lstlisting}[style=ma, caption={Thay đổi trong \texttt{cv32e40p\_id\_stage.sv}}, label={lst:id}]
++  logic             ascon_en_id;
++  logic             ascon_en_dec;
++  logic [2:0]       ascon_rounds_id;
++  logic [7:0]       ascon_rc_id;
++  logic             ascon_en_ex;
++  logic [2:0]       ascon_rounds_ex;
++  logic [7:0]       ascon_rc_ex;
++  logic [4:0][63:0] ascon_state_rf;
++  logic [4:0][63:0] ascon_state_new;
++  logic             ascon_we;
++  logic             ascon_src_a;
++  logic             ascon_src_bc;
+...
+-      .we_b_i   (regfile_alu_we_fw_power_i)
++      .we_b_i   (regfile_alu_we_fw_power_i),
++      .ascon_state_o(ascon_state_rf),
++      .ascon_state_i(ascon_state_new),
++      .ascon_we_i   (ascon_we)
+...
++  ascon_rounds #(
++      .N(ascon_pkg::ASCON_ROUNDS)
++  ) ascon_round_i (
++      .s_i(ascon_state_rf),
++      .rc_i(ascon_rc_ex),
++      .rounds_i(ascon_rounds_ex),
++      .s_o(ascon_state_new)
++  );
++  assign ascon_we = ascon_en_ex & ex_ready_i;
++  assign ascon_src_a  = rega_used_dec & ascon_pkg::is_state_reg(regfile_addr_ra_id);
++  assign ascon_src_bc = (regb_used_dec & ascon_pkg::is_state_reg(regfile_addr_rb_id)) |
++                        (regc_used_dec & ascon_pkg::is_state_reg(regfile_addr_rc_id));
+...
+-      .mcounteren_i(mcounteren_i)
++      .mcounteren_i(mcounteren_i),
++      .ascon_en_o    (ascon_en_id),
++      .ascon_en_dec_o(ascon_en_dec),
++      .ascon_rounds_o(ascon_rounds_id),
++      .ascon_rc_o    (ascon_rc_id)
+...
++      .ascon_in_id_i (ascon_en_dec),
++      .ascon_in_ex_i (ascon_en_ex),
++      .ascon_src_a_i (ascon_src_a),
++      .ascon_src_bc_i(ascon_src_bc),
+...
++      ascon_en_ex            <= 1'b0;
++      ascon_rounds_ex        <= 3'h0;
++      ascon_rc_ex            <= 8'h0;
+...
++        ascon_en_ex     <= ascon_en_id;
++        ascon_rounds_ex <= ascon_rounds_id;
++        ascon_rc_ex     <= ascon_rc_id;
+...
++        ascon_en_ex          <= 1'b0;
+\end{lstlisting}
+
+\begin{lstlisting}[style=ma, caption={Thay đổi trong \texttt{cv32e40p\_register\_file\_ff.sv}}, label={lst:rf}]
+-    input logic                  we_b_i
++    input logic                  we_b_i,
++    output  logic [4:0][63:0] ascon_state_o,
++    input   logic [4:0][63:0] ascon_state_i,
++    input   logic             ascon_we_i
+...
++  assign ascon_state_o[0] = {mem[13], mem[12]};
++  assign ascon_state_o[1] = {mem[15], mem[14]};
++  assign ascon_state_o[2] = {mem[17], mem[16]};
++  assign ascon_state_o[3] = {mem[29], mem[28]};
++  assign ascon_state_o[4] = {mem[31], mem[30]};
++  logic [31:0][31:0] ascon_wdata;
++  logic [31:0]       ascon_we_dec;
++  always_comb begin
++    ascon_wdata     = '0;
++    ascon_wdata[12] = ascon_state_i[0][31:0];  ascon_wdata[13] = ascon_state_i[0][63:32];
++    ascon_wdata[14] = ascon_state_i[1][31:0];  ascon_wdata[15] = ascon_state_i[1][63:32];
++    ascon_wdata[16] = ascon_state_i[2][31:0];  ascon_wdata[17] = ascon_state_i[2][63:32];
++    ascon_wdata[28] = ascon_state_i[3][31:0];  ascon_wdata[29] = ascon_state_i[3][63:32];
++    ascon_wdata[30] = ascon_state_i[4][31:0];  ascon_wdata[31] = ascon_state_i[4][63:32];
++  end
++  assign ascon_we_dec = ascon_we_i ? 32'hF003_F000 : 32'h0;
+...
+-          if (we_b_dec[i] == 1'b1) mem[i] <= wdata_b_i;
++          if (ascon_we_dec[i] == 1'b1) mem[i] <= ascon_wdata[i];
++          else if (we_b_dec[i] == 1'b1) mem[i] <= wdata_b_i;
+\end{lstlisting}
+
+\begin{lstlisting}[style=ma, caption={Thay đổi trong \texttt{cv32e40p\_controller.sv}: phát hiện xung đột}, label={lst:ctrl}]
++  input  logic        ascon_in_id_i,
++  input  logic        ascon_in_ex_i,
++  input  logic        ascon_src_a_i,
++  input  logic        ascon_src_bc_i,
+...
++    if (ascon_pkg::ASCON_HAZARD && is_decoding_o &&
++         ( (ascon_in_id_i && data_req_ex_i && regfile_we_ex_i &&
++            ascon_pkg::is_state_reg(regfile_waddr_ex_i)) ||
++           (ascon_in_ex_i && (ascon_src_a_i || ascon_src_bc_i)) ))
++    begin
++      deassert_we_o   = 1'b1;
++      load_stall_o    = 1'b1;
++    end
+...
++         (ascon_pkg::ASCON_HAZARD && ascon_in_ex_i && ascon_src_a_i) ||
+\end{lstlisting}
+
+\end{document}

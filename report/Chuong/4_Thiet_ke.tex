@@ -1,38 +1,73 @@
 \documentclass[../DoAn.tex]{subfiles}
 \begin{document}
 
-% NHÁP mentor 12/12/2026 – Chương 4 (thiết kế và triển khai).
-% Nguồn: hw/rtl/soc/*.sv, hw/rtl/asconp/ascon_round.sv, git diff core_original -- hw/rtl/cv32e40p
-% (decoder, id_stage, register_file_ff), sw/baseline/*.c, sw/asconp/*.c, notes/measurements.md.
-% Tên trong quyển: PA0 = phần mềm thuần; PA1 bản 1 = ascon_isa.c; PA1 bản 2 = ascon_aead_asm.c
-% (trong notes ghi là "bản 2b").
+% NHÁP mentor 20/12, viết lại theo giọng quyển tham khảo. Số liệu: notes/measurements.md (BẢNG CHỐT).
+Dựa trên các công nghệ đã giới thiệu ở Chương~3, chương này trình bày chi tiết thiết kế và triển khai hệ thống. Nội dung đi từ kiến trúc tổng thể và hệ thống trên chip dùng để thử nghiệm, qua phiên bản phần mềm thuần làm mốc so sánh, tới thiết kế lệnh mở rộng \texttt{asconp}, cách tích hợp lệnh vào lõi CV32E40P và phần mềm sử dụng lệnh mới.
 
-Chương~3 đã giới thiệu lõi CV32E40P và các công cụ phát triển. Chương này trình bày thiết kế và triển khai hệ thống. Mục~\ref{sec:arch} mô tả kiến trúc tổng thể. Mục~\ref{sec:soc} trình bày hệ thống trên chip dùng để thử nghiệm. Mục~\ref{sec:pa0} trình bày phiên bản phần mềm thuần làm mốc so sánh. Các mục từ~\ref{sec:ise-format} đến~\ref{sec:ise-hazard} trình bày lệnh mở rộng Ascon-p: định dạng lệnh, cách tích hợp vào lõi và các xung đột dữ liệu. Mục~\ref{sec:pa1-sw} trình bày phần mềm sử dụng lệnh mới.
-
-% =====================================================================
 \section{Tổng quan kiến trúc hệ thống}
 \label{sec:arch}
 
-% Đ1: hai phần
-Hệ thống gồm hai phần. Phần cứng là một hệ thống trên chip (System-on-Chip -- SoC) tối giản trên kit PYNQ-Z2, gồm lõi CV32E40P, một bộ nhớ chung cho lệnh và dữ liệu, và một dãy thanh ghi kết quả được đọc ra qua VIO. Phần mềm là chương trình kiểm thử và đo Ascon-AEAD128, được nạp sẵn vào bộ nhớ cùng với tệp cấu hình FPGA.
-% HÌNH gợi ý (tự vẽ): pynq_z2_top { clk_wiz 125→25 MHz ; reset ; cv32e40p_system_top { cv32e40p_top (lõi, khối
-% ascon_round trong tầng ID) ; dp_ram 32 KB (cổng A lệnh, cổng B dữ liệu) ; 8 thanh ghi KQ } ; VIO ; LED }.
+Theo định hướng ở Mục~\ref{sec:giaiphap}, hệ thống gồm hai phần được thiết kế song song. Phần cứng là một hệ thống trên chip (System-on-Chip -- SoC) tối giản trên kit PYNQ-Z2 (Hình~\ref{fig:soc}), gồm lõi CV32E40P đã bổ sung lệnh \texttt{asconp}, một bộ nhớ chung cho lệnh và dữ liệu, và tám thanh ghi kết quả được đọc ra máy tính qua VIO. Phần mềm là chương trình kiểm thử và đo hiệu năng Ascon-AEAD128, được biên dịch trên máy tính rồi nạp sẵn vào bộ nhớ cùng với tệp cấu hình FPGA. Khi nhả nút reset, lõi chạy chương trình, ghi kết quả vào các thanh ghi kết quả, và người dùng đọc các giá trị này trên Vivado.
 
-% Đ2: các phương án
-Đồ án so sánh hai phương án trên cùng một SoC. Phương án PA0 cài đặt Ascon-AEAD128 hoàn toàn bằng C và chạy trên lõi gốc; đây là mốc so sánh. Phương án PA1 dùng lõi đã bổ sung lệnh mở rộng \texttt{asconp}, với hai bản phần mềm. Bản 1 chỉ thay hàm hoán vị bằng chuỗi lệnh \texttt{asconp}, phần còn lại giữ nguyên như PA0. Bản 2 viết thêm các vòng lặp xử lý khối bằng hợp ngữ. Phần SoC bao quanh lõi giống hệt nhau trong mọi phương án, nên khác biệt về số chu kỳ và tài nguyên chỉ đến từ lõi và phần mềm.
+\begin{figure}[!htbp]
+  \centering
+  \begin{tikzpicture}[scale=0.93, every node/.style={transform shape}, font=\footnotesize, >={Stealth}, b/.style={draw, align=center, minimum height=1cm}]
+    \node[b, minimum width=3.4cm, minimum height=2.8cm] (core) at (0,0) {};
+    \node at (0,0.9) {Lõi CV32E40P};
+    \node[b, fill=black!12, minimum width=2.9cm] at (0,-0.5) {Lệnh \texttt{asconp}\\(\texttt{ascon\_rounds})};
+    \node[b, minimum width=3.0cm, minimum height=1.8cm] (ram) at (5.5,0.5) {Bộ nhớ 32~KB\\(BRAM hai cổng)};
+    \node[b, minimum width=3.2cm, minimum height=0.8cm] (res) at (5.5,-1.0) {8 thanh ghi kết quả};
+    \node[b, minimum width=1.3cm, minimum height=0.8cm] (vio) at (8.9,-1.0) {VIO};
+    \node[b, minimum width=1.3cm, minimum height=0.8cm] (led) at (8.9,0.5) {4 LED};
+    \node[b, minimum width=3.0cm] (clk) at (0,-3.3) {Clocking Wizard\\125 $\rightarrow$ 25 MHz};
+    \node[b, minimum width=3.0cm] (rst) at (5.5,-3.3) {Mạch reset};
+    \draw[<->] (1.7,1.0) -- node[above] {Bus lệnh} (4.0,1.0);
+    \draw[<->] (1.7,0.1) -- node[above] {Bus dữ liệu} (4.0,0.1);
+    \draw[->] (2.85,0.1) |- (3.9,-1.0);
+    \fill (2.85,0.1) circle (1.5pt);
+    \draw[->] (res) -- (vio);
+    \draw[->] (7.65,-1.0) |- (led.west);
+    \fill (7.65,-1.0) circle (1.5pt);
+    \draw[->] (-0.8,-2.8) -- node[left] {25 MHz} (-0.8,-1.4);
+    \draw[->] (clk) -- node[above] {khóa pha} (rst);
+    \draw[->] (5.5,-2.8) -- (5.5,-2.1) -- node[above] {reset} (0.9,-2.1) -- (0.9,-1.4);
+    \draw[->] (-2.4,-3.3) node[left] {125 MHz} -- (clk);
+    \draw[->] (8.2,-3.3) node[right] {Nút BTN0} -- (rst);
+    \draw[<->] (vio.east) -- (10.0,-1.0) node[right] {JTAG};
+  \end{tikzpicture}
+  \caption{Sơ đồ khối của hệ thống trên kit PYNQ-Z2}
+  \label{fig:soc}
+\end{figure}
 
-% =====================================================================
+Trên cùng một SoC, đồ án xây dựng ba cấu hình để so sánh (Bảng~\ref{tab:configs}). Cấu hình phần mềm thuần chạy trên lõi gốc và là mốc so sánh. Thiết kế tái hiện làm theo hướng của Steinegger và Primas \cite{steinegger2020}: mỗi lệnh thực hiện một vòng hoán vị, và phần mềm tự tránh xung đột dữ liệu. Thiết kế cải tiến cho mỗi lệnh thực hiện hai vòng và bổ sung mạch phát hiện xung đột bằng phần cứng. Hai thiết kế dùng chung một bộ mã nguồn RTL, khác nhau ở hai tham số khai báo trong gói \texttt{ascon\_pkg}: số vòng tối đa mỗi lệnh và việc bật hay tắt mạch phát hiện xung đột. Phần hệ thống bao quanh lõi giống hệt nhau ở cả ba cấu hình, nên khác biệt về số chu kỳ và tài nguyên chỉ đến từ lõi và phần mềm.
+
+\begin{table}[!htbp]
+  \centering
+  \caption{Ba cấu hình được xây dựng và so sánh trong đồ án}
+  \label{tab:configs}
+  \small
+  \begin{tabular}{|>{\raggedright\arraybackslash}p{2.7cm}|>{\raggedright\arraybackslash}p{2.2cm}|>{\raggedright\arraybackslash}p{3.3cm}|c|>{\raggedright\arraybackslash}p{2.5cm}|}
+    \hline
+    \textbf{Cấu hình} & \textbf{Lõi} & \textbf{Phần mềm} & \textbf{Vòng/lệnh} & \textbf{Xử lý xung đột} \\
+    \hline
+    Phần mềm thuần & Lõi gốc & Toàn bộ bằng C & -- & -- \\
+    \hline
+    Thiết kế tái hiện & Lõi có \texttt{asconp} & C và vòng lặp hợp ngữ dùng \texttt{asconp} & 1 & Phần mềm tuân thủ quy tắc \\
+    \hline
+    Thiết kế cải tiến & Lõi có \texttt{asconp} & Như trên & 2 & Phần cứng tự dừng đường ống \\
+    \hline
+  \end{tabular}
+\end{table}
+
 \section{Hệ thống trên chip thử nghiệm}
 \label{sec:soc}
 
-% ---------------------------------------------------------------------
 \subsection{Bản đồ địa chỉ và bộ nhớ}
 \label{subsec:soc-mem}
 
-% Đ1: bản đồ địa chỉ
-Không gian địa chỉ được chia theo bốn bit cao nhất của địa chỉ (Bảng~\ref{tab:memmap}). Vùng bắt đầu từ \texttt{0x0000\_0000} là bộ nhớ 32~KB chứa cả mã và dữ liệu. Vùng bắt đầu từ \texttt{0x1000\_0000} là tám thanh ghi kết quả 32 bit. Cách giải mã này chỉ cần so sánh bốn bit, nên mạch giải mã địa chỉ rất nhỏ.
+Không gian địa chỉ được chia theo bốn bit cao nhất của địa chỉ (Bảng~\ref{tab:memmap}). Vùng bắt đầu từ \texttt{0x0000\_0000} là bộ nhớ 32~KB chứa cả mã và dữ liệu, còn vùng bắt đầu từ \texttt{0x1000\_0000} là tám thanh ghi kết quả 32 bit. Mạch giải mã địa chỉ chỉ cần so sánh bốn bit.
 
-\begin{table}[htbp]
+\begin{table}[!htbp]
   \centering
   \caption{Bản đồ địa chỉ của SoC}
   \label{tab:memmap}
@@ -47,54 +82,38 @@ Không gian địa chỉ được chia theo bốn bit cao nhất của địa ch
   \end{tabular}
 \end{table}
 
-% Đ2: dp_ram
-Bộ nhớ được hiện thực bằng mô-đun \texttt{dp\_ram} tự viết, gồm 8~192 từ 32 bit. Mô-đun có hai cổng độc lập: cổng A chỉ đọc, nối với bus lệnh; cổng B đọc ghi theo từng byte, nối với bus dữ liệu. Nhờ hai cổng, lõi có thể nạp lệnh và truy cập dữ liệu trong cùng một chu kỳ. Cả hai cổng đều đọc đồng bộ theo xung nhịp và không có tín hiệu reset, đúng với cấu trúc của khối BRAM, nên Vivado ánh xạ bộ nhớ vào 8 khối BRAM thay vì hàng nghìn flip-flop. Nội dung ban đầu của bộ nhớ là chương trình đã biên dịch, nạp bằng lệnh \texttt{\$readmemh} từ tệp \texttt{.mem}.
+Bộ nhớ được hiện thực bằng mô-đun \texttt{dp\_ram} tự viết, gồm 8~192 từ 32 bit với hai cổng độc lập: cổng A chỉ đọc, nối với bus lệnh; cổng B đọc ghi theo từng byte, nối với bus dữ liệu. Nhờ có hai cổng, lõi nạp lệnh và truy cập dữ liệu được trong cùng một chu kỳ. Cả hai cổng đều đọc đồng bộ theo xung nhịp và không có reset, đúng với cấu trúc của khối BRAM, nên Vivado ánh xạ bộ nhớ vào 8 khối BRAM thay vì hàng nghìn flip-flop. Nội dung ban đầu của bộ nhớ là chương trình đã biên dịch, được nạp bằng lệnh \texttt{\$readmemh} từ tệp \texttt{.mem} và trở thành một phần của bitstream.
 
-% Đ3: bắt tay OBI
-Giao tiếp với lõi tuân theo giao thức OBI ở dạng đơn giản nhất. Tín hiệu \texttt{gnt} luôn bằng 1, nên mọi yêu cầu được chấp nhận ngay. Tín hiệu \texttt{rvalid} là \texttt{req} trễ một chu kỳ, khớp với độ trễ đọc một chu kỳ của BRAM. Khi lõi đọc dữ liệu, một thanh ghi nhớ lại thiết bị đã được chọn ở chu kỳ trước để chọn đúng nguồn dữ liệu trả về: bộ nhớ hoặc thanh ghi kết quả.
+Giao tiếp giữa bộ nhớ và lõi dùng giao thức OBI ở dạng đơn giản nhất. Tín hiệu \texttt{gnt} luôn bằng 1 nên mọi yêu cầu được chấp nhận ngay, còn \texttt{rvalid} là \texttt{req} trễ một chu kỳ, khớp với độ trễ đọc của BRAM. Khi lõi đọc dữ liệu, một thanh ghi nhớ lại thiết bị được chọn ở chu kỳ trước để trả về đúng nguồn: bộ nhớ hoặc thanh ghi kết quả.
 
-% ---------------------------------------------------------------------
 \subsection{Thanh ghi kết quả và khối VIO}
 \label{subsec:soc-result}
 
-% Đ1: 8 ô kết quả
-Chương trình báo kết quả bằng cách ghi vào tám thanh ghi kết quả. Ô 0 chứa mã trạng thái cuối cùng; bốn bit thấp của ô này được nối ra bốn đèn LED trên kit. Các ô còn lại chứa giá trị kiểm tra và số chu kỳ đo được; ý nghĩa cụ thể của từng ô được trình bày ở Mục~\ref{sec:exp-env}.
+Chương trình báo kết quả bằng cách ghi vào tám thanh ghi kết quả. Ô 0 chứa mã trạng thái cuối cùng, và bốn bit thấp của ô này được nối ra bốn đèn LED trên kit để nhìn nhanh chương trình đã chạy xong hay chưa. Các ô còn lại chứa giá trị kiểm tra và số chu kỳ đo được; ý nghĩa của từng ô được trình bày ở Mục~\ref{sec:exp-env}.
 
-% Đ2: VIO
-Cả tám ô được nối vào tám cổng vào của lõi IP VIO. Trên máy tính, công cụ Hardware Manager của Vivado đọc giá trị các ô qua cáp JTAG mà không cần cổng giao tiếp nối tiếp hay phần mềm trên lõi ARM. Cách này cho phép đọc kết quả trực tiếp từ phần cứng sau mỗi lần chạy, và kết quả đọc được có thể so sánh từng chu kỳ với kết quả mô phỏng.
+Cả tám ô được nối vào tám cổng vào của lõi IP VIO. Trên máy tính, công cụ Hardware Manager đọc giá trị các ô qua cáp JTAG, không cần cổng UART hay phần mềm chạy trên lõi ARM. Cách làm này cho phép đọc kết quả trực tiếp từ phần cứng sau mỗi lần chạy, đồng thời đối chiếu được từng chu kỳ với kết quả mô phỏng.
 
-% ---------------------------------------------------------------------
 \subsection{Xung nhịp và tín hiệu reset}
 \label{subsec:soc-clk}
 
-% Đ1: clk 25 MHz
-Lõi Clocking Wizard tạo xung nhịp 25~MHz từ nguồn 125~MHz của kit. Tần số 25~MHz được chọn với khoảng dư thời gian lớn: đường găng của hệ thống cho phép tần số tối đa khoảng gấp đôi (Mục~\ref{sec:exp-res}). Số chu kỳ thực thi không phụ thuộc tần số, nên lựa chọn này không ảnh hưởng tới kết quả so sánh hiệu năng. Khối cổng xung nhịp (clock gate) của lõi được thay bằng một dây nối thẳng, vì FPGA không nên tạo xung nhịp bằng mạch logic.
+Lõi IP Clocking Wizard tạo xung nhịp 25~MHz từ nguồn 125~MHz của kit. Tần số này thấp hơn tần số tối đa ước lượng của cả ba cấu hình (Mục~\ref{sec:exp-res}), nên thiết kế luôn đạt định thời với khoảng dư lớn. Số chu kỳ thực thi không phụ thuộc vào tần số, vì vậy việc chọn 25~MHz không làm thay đổi kết quả so sánh hiệu năng.
 
-% Đ2: reset + locked_once
-Tín hiệu reset của lõi tích cực mức thấp, được tạo từ nút BTN0 và tín hiệu báo khóa pha của Clocking Wizard. Trong quá trình thử nghiệm, nguồn 125~MHz của kit đôi khi mất ổn định trong thời gian ngắn, làm Clocking Wizard mất khóa và lõi bị reset lặp lại giữa chừng. Để khắc phục, thiết kế đồng bộ tín hiệu khóa qua hai flip-flop rồi ghi nhớ lần khóa đầu tiên vào một flip-flop. Sau lần khóa đầu, chỉ nút BTN0 mới reset được lõi.
+Tín hiệu reset của lõi tích cực mức thấp, được tạo từ nút BTN0 và tín hiệu báo khóa pha của Clocking Wizard. Trong quá trình thử nghiệm, nguồn xung nhịp của kit đôi khi mất ổn định trong thời gian ngắn, làm Clocking Wizard mất khóa và lõi bị reset giữa chừng. Để khắc phục, thiết kế đồng bộ tín hiệu khóa qua hai flip-flop rồi ghi nhớ lần khóa đầu tiên; sau lần khóa đầu, chỉ nút BTN0 mới reset được lõi.
 
-% Đ3: đồng bộ reset
-Tín hiệu reset nối tới chân reset bất đồng bộ của khoảng hai nghìn flip-flop trong lõi. Nếu tín hiệu này được nhả tại thời điểm bất kỳ, một số flip-flop có thể ra khỏi reset ở chu kỳ khác với các flip-flop còn lại. Vì vậy, tất cả flip-flop tạo reset, gồm mạch ghi nhớ khóa và hai flip-flop đồng bộ nút BTN0, đều chạy bằng xung nhịp 25~MHz của lõi. Tín hiệu reset được lấy từ đầu ra của một flip-flop, nên thời điểm nhả reset luôn đồng bộ với xung nhịp và được công cụ kiểm tra định thời.
-% 12/12: bản trước chạy mạch locked_once bằng clock 125 MHz; khi khai đủ create_clock, Vivado báo recovery −4,107 ns (2 335 điểm) trên đường locked_once → CLR. measurements.md.
+Tín hiệu reset được nối tới chân reset bất đồng bộ của khoảng hai nghìn flip-flop trong lõi. Nếu reset được nhả vào thời điểm bất kỳ, một số flip-flop có thể ra khỏi reset ở chu kỳ khác với số còn lại. Vì vậy, toàn bộ mạch tạo reset chạy bằng chính xung nhịp 25~MHz của lõi, và tín hiệu reset được lấy từ đầu ra của một flip-flop. Nhờ đó, thời điểm nhả reset luôn đồng bộ với xung nhịp và được công cụ kiểm tra định thời đầy đủ.
 
-% =====================================================================
 \section{Phiên bản phần mềm thuần PA0}
 \label{sec:pa0}
 
-% ---------------------------------------------------------------------
-\subsection{Hàm vòng hoán vị}
-\label{subsec:pa0-round}
+Phiên bản phần mềm thuần cài đặt Ascon-AEAD128 hoàn toàn bằng C theo đặc tả SP 800-232 và chạy trên lõi gốc. Đây là mốc để đánh giá hiệu quả của lệnh mở rộng, đồng thời là bản tham chiếu để kiểm tra kết quả của các thiết kế sau.
 
-% Đ1: ascon_round C
-Hàm \texttt{ascon\_round} tính một vòng hoán vị trên mảng năm từ 64 bit, theo đúng ba lớp của đặc tả \cite{sp800232}. Lớp cộng hằng số là một phép XOR vào từ thứ hai. Lớp thay thế được viết theo dạng cắt lát bit gồm ba bước: trộn đầu vào bằng XOR, tính phần phi tuyến dạng \texttt{(\textasciitilde x) \& y} cho năm từ, và trộn đầu ra. Lớp khuếch tán dùng một macro xoay phải 64 bit. Hoán vị Ascon-p$[r]$ gọi hàm vòng $r$ lần với các hằng số $\texttt{0xF0} - i \cdot \texttt{0x0F}$, với $i$ chạy từ $12 - r$ đến 11, đúng với bảng hằng số của chuẩn.
-% Mã tham khảo: ascon-c \cite{ascon_c}; mã tự viết theo đặc tả (yêu cầu của GVHD).
+Hàm \texttt{ascon\_round} tính một vòng hoán vị trên mảng năm từ 64 bit theo ba lớp của đặc tả \cite{sp800232}. Lớp cộng hằng số là một phép XOR vào từ $S_2$. Lớp thay thế được viết theo kiểu cắt lát bit (bitsliced) gồm ba bước: trộn đầu vào bằng XOR, tính phần phi tuyến dạng \texttt{(\textasciitilde x) \& y} cho cả năm từ, rồi trộn đầu ra. Lớp khuếch tán dùng một macro xoay phải 64 bit. Hoán vị Ascon-p$[r]$ gọi hàm vòng $r$ lần, với hằng số vòng bắt đầu từ \texttt{0xF0} và giảm dần \texttt{0x0F} sau mỗi vòng.
 
-% Đ2: phân tích mã sinh ra
-Để thấy chi phí của hàm vòng trên RV32, đồ án phân tích mã hợp ngữ do GCC sinh ra với mức tối ưu \texttt{-O2} (Bảng~\ref{tab:round-insn}). Một vòng cần 156 lệnh. Riêng mười phép xoay 64 bit chiếm 60 lệnh, đúng sáu lệnh mỗi phép xoay như phân tích ở Mục~\ref{sec:ascon-need}. Trình biên dịch dùng lệnh \texttt{add} thay cho \texttt{or} khi ghép hai nửa, vì các bit của hai phần không chồng lên nhau. Hai mươi tám lệnh khác là lệnh nạp và lưu, do trạng thái nằm trong bộ nhớ và phải được nạp vào thanh ghi ở mỗi lần gọi hàm.
+Để thấy rõ chi phí của hàm vòng trên lõi 32 bit, đồ án phân tích mã hợp ngữ do GCC sinh ra ở mức tối ưu \texttt{-O2} (Bảng~\ref{tab:round-insn}). Một vòng cần 156 lệnh, trong đó riêng mười phép xoay 64 bit đã chiếm 60 lệnh, đúng sáu lệnh mỗi phép xoay như phân tích ở Mục~\ref{sec:ascon-need}. Thêm 28 lệnh nạp và lưu, vì trạng thái nằm trong bộ nhớ và phải nạp vào thanh ghi ở mỗi lần gọi hàm.
 
-\begin{table}[htbp]
+\begin{table}[!htbp]
   \centering
-  \caption{Phân bố lệnh của một vòng hoán vị viết bằng C (GCC 15.2, \texttt{-O2}, RV32IMC)}
+  \caption{Phân bố lệnh của một vòng hoán vị viết bằng C (GCC 15.2, \texttt{-O2})}
   \label{tab:round-insn}
   \begin{tabular}{|l|l|r|}
     \hline
@@ -112,53 +131,66 @@ Hàm \texttt{ascon\_round} tính một vòng hoán vị trên mảng năm từ 6
     \hline
   \end{tabular}
 \end{table}
-% measurements.md, "Phân tích lệnh: 1 round Ascon-p bằng C" (29/11). not = xori -1.
+% measurements.md, "Phân tích lệnh: 1 round Ascon-p bằng C" (29/11). not = xori -1; add thay or khi ghép 2 nửa.
 
-% ---------------------------------------------------------------------
-\subsection{Chế độ mã hóa và giải mã}
-\label{subsec:pa0-aead}
+Hàm mã hóa hiện thực bốn giai đoạn của Ascon-AEAD128 như Mục~\ref{subsec:aead128}. Dữ liệu được đọc vào và ghi ra theo thứ tự little-endian bằng hai hàm phụ đọc ghi từng byte, nên chạy đúng với mọi độ dài và mọi địa chỉ. Khối cuối được đệm bằng byte \texttt{0x01} đặt ngay sau byte dữ liệu cuối cùng, và bit tách miền được đảo vào từ $S_4$ trước khi xử lý bản rõ.
 
-% Đ1: encrypt
-Hàm mã hóa hiện thực bốn giai đoạn của Ascon-AEAD128 theo Mục~\ref{subsec:aead128}. Dữ liệu được đọc vào và ghi ra theo thứ tự little-endian bằng hai hàm phụ \texttt{load\_le} và \texttt{store\_le}, xử lý từng byte để đúng với mọi độ dài và mọi vị trí bộ nhớ. Khối cuối được đệm bằng byte \texttt{0x01} đặt ngay sau byte dữ liệu cuối cùng, tương ứng với bit 1 của đặc tả trong biểu diễn little-endian. Bit tách miền được đảo bằng phép XOR với \texttt{0x8000000000000000} vào từ $S_4$, kể cả khi không có dữ liệu liên kết.
+Hàm giải mã có cùng cấu trúc, trả về 0 nếu thẻ xác thực hợp lệ và $-1$ nếu không. Thẻ được so sánh trên toàn bộ 128 bit bằng phép XOR rồi OR, thay vì so từng byte và dừng ở byte sai đầu tiên, nhờ đó thời gian so sánh không phụ thuộc vị trí byte sai. Khi thẻ không hợp lệ, hàm xóa toàn bộ bản rõ vừa giải mã để chương trình gọi không dùng nhầm dữ liệu chưa được xác thực.
 
-% Đ2: decrypt + tag
-Hàm giải mã có cùng cấu trúc, và trả về 0 nếu thẻ hợp lệ, $-1$ nếu không. Thẻ được so sánh bằng phép XOR rồi OR trên toàn bộ 128 bit, thay vì so từng byte và dừng ở byte sai đầu tiên. Nhờ vậy, thời gian so sánh không phụ thuộc vị trí byte sai. Khi thẻ không hợp lệ, hàm xóa toàn bộ bản rõ đã giải mã, để chương trình gọi không thể dùng dữ liệu chưa được xác thực.
-
-% =====================================================================
 \section{Thiết kế lệnh mở rộng asconp}
 \label{sec:ise-format}
 
-% ---------------------------------------------------------------------
-\subsection{Ngữ nghĩa và định dạng lệnh}
+\subsection{Định dạng và mã hóa lệnh}
 \label{subsec:ise-sem}
 
-% Đ1: ngữ nghĩa
-Lệnh \texttt{asconp} thực hiện đúng một vòng hoán vị Ascon-p trên trạng thái 320 bit nằm trong mười thanh ghi cố định. Lệnh đọc trạng thái, tính ba lớp $p_C$, $p_S$, $p_L$ với hằng số vòng cho trong lệnh, rồi ghi trạng thái mới trở lại chính mười thanh ghi đó. Hoán vị Ascon-p$[12]$ là chuỗi mười hai lệnh với các hằng số từ \texttt{0xF0} đến \texttt{0x4B}; Ascon-p$[8]$ là tám lệnh cuối của chuỗi này.
+Lệnh \texttt{asconp} thực hiện một hoặc nhiều vòng hoán vị Ascon-p liên tiếp trên trạng thái 320 bit nằm trong mười thanh ghi cố định. Lệnh đọc trạng thái, tính ba lớp $p_C$, $p_S$, $p_L$ cho từng vòng, rồi ghi trạng thái mới trở lại chính mười thanh ghi đó. Đặc tả của lệnh được tóm tắt trong Bảng~\ref{tab:asconp-spec}.
 
-% Đ2: định dạng
-Lệnh dùng định dạng I trong vùng mã lệnh custom-0 (Bảng~\ref{tab:asconp-fmt}). Trường \texttt{funct3} bằng 3 để phân biệt với các lệnh khác có thể đặt trong cùng vùng. Tám bit thấp của trường hằng số mang hằng số vòng; các bit còn lại bằng 0. Các trường \texttt{rd} và \texttt{rs1} đặt bằng \texttt{x0}, vì toán hạng của lệnh là ngầm định. Ví dụ, lệnh vòng đầu tiên của Ascon-p$[12]$ với hằng số \texttt{0xF0} có mã máy \texttt{0x0F00300B}. Trong mã C, lệnh được phát ra bằng chỉ thị \texttt{.insn i 0x0B, 3, x0, x0, 0xF0}.
-
-\begin{table}[htbp]
+\begin{table}[!htbp]
   \centering
-  \caption{Định dạng lệnh \texttt{asconp}}
-  \label{tab:asconp-fmt}
-  \begin{tabular}{|c|c|c|c|c|c|}
+  \caption{Đặc tả lệnh \texttt{asconp}}
+  \label{tab:asconp-spec}
+  \small
+  \begin{tabular}{|>{\raggedright\arraybackslash}p{2.6cm}|>{\raggedright\arraybackslash}p{10.2cm}|}
     \hline
-    \textbf{[31:28]} & \textbf{[27:20]} & \textbf{[19:15]} & \textbf{[14:12]} & \textbf{[11:7]} & \textbf{[6:0]} \\
+    \textbf{Tên lệnh} & \texttt{asconp} \\
     \hline
-    \texttt{0000} & hằng số vòng & \texttt{00000} (\texttt{x0}) & \texttt{011} & \texttt{00000} (\texttt{x0}) & \texttt{0001011} \\
+    \textbf{Kiểu lệnh} & Định dạng I, vùng mã lệnh custom-0 (\texttt{0x0B}), \texttt{funct3} = 3 \\
+    \hline
+    \textbf{Cú pháp} & \texttt{.insn i 0x0B, 3, x0, x0, ((r-1)<<8) | rc} \\
+    \hline
+    \textbf{Toán hạng} & $r$: số vòng ($1 \le r \le N$, với $N$ là số vòng tối đa của phần cứng); $rc$: hằng số của vòng đầu tiên \\
+    \hline
+    \textbf{Chức năng} & Thực hiện $r$ vòng Ascon-p trên trạng thái $S_0 \dots S_4$ đặt trong \texttt{x12}--\texttt{x17}, \texttt{x28}--\texttt{x31}, với hằng số $rc$, $rc - \texttt{0x0F}$, $rc - 2 \cdot \texttt{0x0F}$, \dots \\
     \hline
   \end{tabular}
 \end{table}
 
-% ---------------------------------------------------------------------
+Lệnh dùng định dạng I trong vùng custom-0, với các trường được sắp xếp như Bảng~\ref{tab:asconp-fmt}. Trường \texttt{funct3} bằng 3 để phân biệt với các lệnh khác có thể đặt trong cùng vùng. Trường hằng số 12 bit được chia làm hai phần: tám bit thấp mang hằng số của vòng đầu tiên, ba bit tiếp theo mang số vòng trừ một. Cách đặt số vòng và hằng số vòng vào trường hằng số tương tự cách bố trí của Steinegger và Primas \cite{steinegger2020}. Các trường \texttt{rd} và \texttt{rs1} đặt bằng \texttt{x0}, vì toán hạng của lệnh là ngầm định. Ví dụ, lệnh thực hiện một vòng với hằng số \texttt{0xF0} có mã máy \texttt{0x0F00300B}, còn lệnh thực hiện hai vòng bắt đầu từ \texttt{0xF0} có mã máy \texttt{0x1F00300B}.
+
+\begin{table}[!htbp]
+  \centering
+  \caption{Định dạng bit của lệnh \texttt{asconp}}
+  \label{tab:asconp-fmt}
+  \small
+  \begin{tabular}{|c|c|c|c|c|c|c|}
+    \hline
+    \textbf{[31]} & \textbf{[30:28]} & \textbf{[27:20]} & \textbf{[19:15]} & \textbf{[14:12]} & \textbf{[11:7]} & \textbf{[6:0]} \\
+    \hline
+    \texttt{0} & số vòng $-$ 1 & hằng số vòng đầu & \texttt{00000} & \texttt{011} & \texttt{00000} & \texttt{0001011} \\
+    \hline
+    \multicolumn{4}{|c|}{trường \texttt{imm[11:0]} và \texttt{rs1} = \texttt{x0}} & \texttt{funct3} & \texttt{rd} = \texttt{x0} & opcode \\
+    \hline
+  \end{tabular}
+\end{table}
+
+Vì hằng số giảm đều \texttt{0x0F} sau mỗi vòng, một hoán vị bất kỳ được ghép từ các lệnh với hằng số đầu thích hợp. Với một vòng mỗi lệnh, Ascon-p$[12]$ là mười hai lệnh với hằng số từ \texttt{0xF0} đến \texttt{0x4B}, còn Ascon-p$[8]$ là tám lệnh cuối của chuỗi này. Với hai vòng mỗi lệnh, Ascon-p$[12]$ chỉ còn sáu lệnh với hằng số đầu \texttt{0xF0}, \texttt{0xD2}, \texttt{0xB4}, \texttt{0x96}, \texttt{0x78}, \texttt{0x5A}, và Ascon-p$[8]$ là bốn lệnh cuối.
+
 \subsection{Ánh xạ trạng thái vào tập thanh ghi}
 \label{subsec:ise-map}
 
-% Đ1: bảng ánh xạ
-Trạng thái được đặt trong mười thanh ghi \texttt{x12}--\texttt{x17} và \texttt{x28}--\texttt{x31}, theo cách của Steinegger và Primas \cite{steinegger2020}. Mỗi từ 64 bit chiếm một cặp thanh ghi liền nhau: thanh ghi chẵn chứa nửa thấp, thanh ghi lẻ chứa nửa cao (Bảng~\ref{tab:state-map}). Cách sắp xếp này khớp với thứ tự byte little-endian của chuẩn: hai từ 32 bit liên tiếp trong bộ nhớ được nạp thẳng vào cặp thanh ghi tương ứng mà không cần đảo byte.
+Trạng thái được đặt trong mười thanh ghi \texttt{x12}--\texttt{x17} và \texttt{x28}--\texttt{x31}, theo cách của Steinegger và Primas \cite{steinegger2020}. Mỗi từ 64 bit chiếm một cặp thanh ghi liền nhau: thanh ghi chẵn chứa nửa thấp, thanh ghi lẻ chứa nửa cao (Bảng~\ref{tab:state-map}). Cách sắp xếp này khớp với thứ tự byte little-endian của chuẩn SP 800-232, nên hai từ 32 bit liên tiếp trong bộ nhớ được nạp thẳng vào cặp thanh ghi tương ứng mà không cần đảo byte.
 
-\begin{table}[htbp]
+\begin{table}[!htbp]
   \centering
   \caption{Ánh xạ năm từ trạng thái vào mười thanh ghi}
   \label{tab:state-map}
@@ -179,113 +211,210 @@ Trạng thái được đặt trong mười thanh ghi \texttt{x12}--\texttt{x17}
   \end{tabular}
 \end{table}
 
-% ---------------------------------------------------------------------
-\subsection{Các lựa chọn thiết kế}
-\label{subsec:ise-choice}
+Việc cố định mười thanh ghi giúp tránh phải thêm cổng đọc ghi có bộ chọn cho tập thanh ghi. Nếu lệnh được chỉ định thanh ghi tùy ý, mỗi cổng mới cần một bộ chọn trên cả 32 thanh ghi, làm diện tích tăng theo số cổng \cite{steinegger2020}. Với thanh ghi cố định, mười thanh ghi được nối thẳng tới khối tính toán, và đường ghi chỉ cần thêm một nhánh chọn cho đúng mười thanh ghi đó. Ngoài ra, theo quy ước gọi hàm của RISC-V, mười thanh ghi này đều do hàm gọi tự bảo toàn (caller-saved), nên hàm dùng lệnh \texttt{asconp} không phải lưu và khôi phục chúng.
 
-% Đ1: thanh ghi cố định
-Việc cố định mười thanh ghi tránh phải thêm cổng đọc ghi cho tập thanh ghi. Nếu lệnh được phép chỉ định thanh ghi tùy ý, mỗi cổng phải có bộ chọn trên toàn bộ 32 thanh ghi, làm diện tích tăng lớn \cite{steinegger2020}. Với thanh ghi cố định, mười thanh ghi được nối thẳng tới khối tính toán, và việc ghi chỉ cần thêm một nhánh chọn cho đúng mười thanh ghi đó. Theo quy ước gọi hàm của RISC-V, mười thanh ghi này đều thuộc nhóm do hàm gọi tự bảo toàn (caller-saved), nên hàm sử dụng lệnh \texttt{asconp} không phải lưu và khôi phục chúng.
-
-% Đ2: một vòng mỗi lệnh
-Mỗi lệnh thực hiện một vòng vì một vòng là đơn vị chung của mọi hoán vị Ascon-p$[r]$: phần mềm ghép $r$ lệnh để được hoán vị có $r$ vòng. Mạch một vòng cũng có độ trễ tổ hợp nhỏ, nên không làm giảm tần số hoạt động của lõi. Hằng số vòng được mã hóa trong lệnh, nên phần cứng không cần bộ đếm vòng hay bảng hằng số.
-
-% =====================================================================
-\section{Tích hợp lệnh vào lõi CV32E40P}
-\label{sec:ise-integration}
-
-% ---------------------------------------------------------------------
 \subsection{Khối tính một vòng hoán vị}
 \label{subsec:ise-round}
 
-% Đ1: ascon_round.sv
-Mô-đun \texttt{ascon\_round} là mạch tổ hợp nhận trạng thái 320 bit và hằng số 8 bit, trả về trạng thái sau một vòng. Mô-đun được mô tả trong một khối \texttt{always\_comb} theo đúng thứ tự các bước của hàm C ở Mục~\ref{subsec:pa0-round}. Trong phần cứng, phép xoay chỉ là cách nối dây lại, không tốn phần tử logic nào. Toàn bộ vòng hoán vị vì vậy chỉ gồm các cổng XOR, AND và NOT, với độ sâu logic nhỏ.
-% HÌNH gợi ý: sơ đồ khối ascon_round: s_i → pC (XOR c_i vào S2) → pS (64 S-box) → pL (5 khối XOR 3 đầu vào) → s_o.
+Mô-đun \texttt{ascon\_round} là mạch tổ hợp nhận trạng thái 320 bit và hằng số 8 bit, trả về trạng thái sau một vòng. Mô-đun được viết trong một khối \texttt{always\_comb} theo đúng thứ tự các bước của hàm C ở Mục~\ref{sec:pa0}, nhờ đó hai bản có thể đối chiếu với nhau từng bước. Điểm khác biệt quan trọng là trong phần cứng, phép xoay 64 bit chỉ là cách nối lại dây, không tốn phần tử logic nào. Toàn bộ một vòng vì vậy chỉ gồm các cổng XOR, AND và NOT với độ sâu logic nhỏ: kết quả triển khai cho thấy đường đi qua khối này dài khoảng 4,2~ns với 3 tầng logic, chỉ bằng khoảng một phần mười chu kỳ 40~ns ở 25~MHz (Mục~\ref{sec:exp-res}).
 
-% ---------------------------------------------------------------------
-\subsection{Sửa đổi trong lõi}
-\label{subsec:ise-mods}
+Hằng số vòng được mã hóa ngay trong lệnh, nên phần cứng không cần bộ đếm vòng hay bảng hằng số. Mỗi lệnh hoàn thành trong một chu kỳ ở tầng EX, giống một lệnh tính toán thông thường, nên không phải sửa cơ chế điều khiển đường ống để chờ lệnh nhiều chu kỳ.
 
-% Đ1: tổng quan sửa đổi
-Lệnh mới được tích hợp bằng cách sửa ba tệp của lõi, tổng cộng 92 dòng thêm và 5 dòng sửa (Bảng~\ref{tab:core-mods}). Các khối khác của lõi, gồm tầng nạp lệnh, ALU, khối nạp lưu và bộ điều khiển đường ống, được giữ nguyên.
-% git diff --stat core_original -- hw/rtl/cv32e40p: 3 files, 92 insertions(+), 5 deletions(-).
+\subsection{Mở rộng nhiều vòng mỗi lệnh}
+\label{subsec:ise-multi}
 
-\begin{table}[htbp]
+Ở thiết kế tái hiện, mỗi lệnh thực hiện một vòng, nên mỗi khối dữ liệu 16 byte cần tám lệnh \texttt{asconp}. Vì khối tính một vòng chỉ dùng hơn một phần mười chu kỳ xung nhịp, phần lớn thời gian còn lại của chu kỳ đang bị bỏ phí. Thiết kế cải tiến tận dụng khoảng trống này bằng cách nối tiếp $N$ khối \texttt{ascon\_round} trong mô-đun \texttt{ascon\_rounds} (Hình~\ref{fig:ascon-rounds}), để một lệnh thực hiện được tối đa $N$ vòng trong cùng một chu kỳ.
+
+\begin{figure}[!htbp]
+  \centering
+  \begin{tikzpicture}[scale=0.78, every node/.style={transform shape}, font=\footnotesize, >={Stealth}, r/.style={draw, fill=black!12, align=center, minimum width=2.7cm, minimum height=1.2cm}]
+    \node[r] (r1) at (0,0) {\texttt{ascon\_round}\\hằng số $rc$};
+    \node[r] (r2) at (3.7,0) {\texttt{ascon\_round}\\$rc - \texttt{0x0F}$};
+    \node (dots) at (6.2,0) {$\cdots$};
+    \node[r, minimum width=3.0cm] (rn) at (8.9,0) {\texttt{ascon\_round}\\$rc - (N{-}1)\cdot\texttt{0x0F}$};
+    \draw[->] (-2.4,0) node[left] {$S$ (320 bit)} -- (r1);
+    \draw[->] (r1) -- (r2);
+    \draw[->] (r2) -- (dots);
+    \draw[->] (dots) -- (rn);
+    \node[draw, trapezium, trapezium angle=70, shape border rotate=270, minimum height=3.2cm, minimum width=1.0cm] (mux) at (12.2,-2.0) {};
+    \node at (12.2,-2.0) {MUX};
+    \fill (1.85,0) circle (1.5pt);
+    \draw[->] (1.85,0) -- (1.85,-1.3) -- node[above, pos=0.3] {sau 1 vòng} (11.65,-1.3);
+    \fill (5.55,0) circle (1.5pt);
+    \draw[->] (5.55,0) -- (5.55,-2.0) -- node[above, pos=0.3] {sau 2 vòng} (11.65,-2.0);
+    \draw[->] (rn.east) -- (11.0,0) -- (11.0,-2.8) -- (11.65,-2.8);
+    \node[left] at (11.0,-2.8) {sau $N$ vòng};
+    \draw[->] (12.2,-4.2) node[below, align=center] {số vòng $-$ 1\\(bit [30:28])} -- (12.2,-3.25);
+    \draw[->] (12.75,-2.0) -- (13.5,-2.0) node[right] {$S'$};
+  \end{tikzpicture}
+  \caption{Khối \texttt{ascon\_rounds}: $N$ khối tính một vòng nối tiếp, đầu ra chọn theo số vòng trong lệnh}
+  \label{fig:ascon-rounds}
+\end{figure}
+
+Khối thứ $k$ nhận đầu ra của khối thứ $k-1$ và dùng hằng số $rc - k \cdot \texttt{0x0F}$, nên lệnh chỉ cần mang hằng số của vòng đầu tiên. Một bộ chọn ở đầu ra lấy kết quả sau đúng số vòng mà lệnh yêu cầu, nhờ đó cùng một phần cứng thực hiện được mọi số vòng từ 1 đến $N$. Số $N$ là tham số lúc tổng hợp, được khai báo trong gói \texttt{ascon\_pkg}; với $N = 1$, công cụ tự bỏ bộ chọn và phần cứng trở về đúng thiết kế tái hiện. Bộ giải mã chỉ chấp nhận lệnh có số vòng không vượt quá $N$; lệnh đòi nhiều vòng hơn bị báo là lệnh không hợp lệ, thay vì âm thầm cho kết quả sai.
+
+Đổi lại, số LUT và độ dài đường tổ hợp tăng gần tỷ lệ với $N$. Với $N = 2$, đường đi qua khối Ascon dài khoảng 9,2~ns qua 7 tầng logic, vẫn nằm gọn trong chu kỳ 40~ns. Đồ án khảo sát các giá trị $N$ bằng 1, 2, 4 và 8. Với các giá trị này, 8 luôn chia hết cho $N$, nên Ascon-p$[8]$ trong vòng lặp xử lý khối luôn ghép được từ các lệnh đầy đủ $N$ vòng. Kết quả khảo sát ở Mục~\ref{subsec:perf-sweep} cho thấy $N = 2$ cân bằng tốt nhất giữa số chu kỳ và tài nguyên, nên được chọn cho thiết kế cải tiến.
+
+\section{Tích hợp lệnh vào lõi CV32E40P}
+\label{sec:ise-integration}
+
+Lệnh mới được tích hợp bằng cách sửa bốn tệp của lõi, tổng cộng 137 dòng thêm và 5 dòng xóa (Bảng~\ref{tab:core-mods}). Ba mô-đun mới \texttt{ascon\_pkg}, \texttt{ascon\_round} và \texttt{ascon\_rounds} được đặt trong thư mục riêng, ngoài thư mục mã nguồn của lõi. Các khối còn lại, gồm tầng nạp lệnh, ALU, khối nạp lưu và các thanh ghi CSR, được giữ nguyên. Mã nguồn gốc của lõi được đánh dấu bằng một nhãn trong Git, nên mọi sửa đổi đều có thể liệt kê lại chính xác bằng lệnh \texttt{git diff}.
+% git diff --stat core_original -- hw/rtl/cv32e40p: 4 files, 137 insertions(+), 5 deletions(-) (20/12).
+
+\begin{table}[!htbp]
   \centering
   \caption{Các sửa đổi trong lõi CV32E40P}
   \label{tab:core-mods}
-  \small
-  \begin{tabular}{|l|>{\raggedright\arraybackslash}p{7cm}|}
+  \footnotesize
+  \begin{tabular}{|l|c|>{\raggedright\arraybackslash}p{4.8cm}|}
     \hline
-    \textbf{Tệp} & \textbf{Nội dung sửa đổi} \\
+    \textbf{Tệp} & \textbf{Dòng thêm} & \textbf{Nội dung sửa đổi} \\
     \hline
-    \texttt{cv32e40p\_decoder.sv} & Nhận diện mã lệnh \texttt{0x0B} với \texttt{funct3 = 3}; xuất tín hiệu cho phép và hằng số vòng \\
+    \texttt{cv32e40p\_decoder.sv} & 22 & Nhận diện lệnh \texttt{asconp}; xuất tín hiệu cho phép, số vòng và hằng số vòng \\
     \hline
-    \texttt{cv32e40p\_id\_stage.sv} & Thêm hai thanh ghi đường ống ID/EX cho lệnh mới; đặt khối \texttt{ascon\_round}; tạo tín hiệu ghi trạng thái \\
+    \texttt{cv32e40p\_id\_stage.sv} & 65 & Thêm thanh ghi ID/EX cho lệnh mới; đặt khối \texttt{ascon\_rounds}; tạo tín hiệu ghi trạng thái và tín hiệu báo lệnh ở ID đọc thanh ghi trạng thái \\
     \hline
-    \texttt{cv32e40p\_register\_file\_ff.sv} & Thêm cổng đọc 320 bit nối thẳng mười thanh ghi và cổng ghi 320 bit có ưu tiên cao nhất \\
+    \texttt{cv32e40p\_register\_file\_ff.sv} & 35 & Thêm đường đọc 320 bit nối thẳng mười thanh ghi và đường ghi 320 bit có ưu tiên cao nhất \\
+    \hline
+    \texttt{cv32e40p\_controller.sv} & 20 & Phát hiện xung đột dữ liệu với lệnh \texttt{asconp} và dừng tầng ID (chỉ có tác dụng khi bật mạch phát hiện) \\
     \hline
   \end{tabular}
 \end{table}
 
-% Đ2: decoder
-Trong bộ giải mã, nhánh xử lý mã lệnh custom-0 vốn chỉ dùng cho các lệnh PULP, nên với \texttt{COREV\_PULP = 0} mọi lệnh trong nhánh này đều bị coi là không hợp lệ. Thiết kế thêm một điều kiện: nếu \texttt{funct3} bằng 3 thì bật tín hiệu \texttt{ascon\_en} thay vì báo lệnh không hợp lệ. Hằng số vòng được lấy trực tiếp từ bit \texttt{[27:20]} của lệnh. Giống các lệnh khác, tín hiệu cho phép bị xóa khi bộ điều khiển yêu cầu hủy lệnh đang giải mã, ví dụ khi lõi đang dừng hoặc xử lý ngoại lệ.
+Hình~\ref{fig:datapath} mô tả đường đi của lệnh mới trong lõi. Bộ giải mã nhận diện lệnh ở tầng ID, các thanh ghi ID/EX giữ thông tin của lệnh khi chuyển sang tầng EX, và tại tầng EX khối \texttt{ascon\_rounds} đọc trạng thái từ tập thanh ghi, tính các vòng và ghi trạng thái mới trở lại. Khối điều khiển theo dõi lệnh ở hai tầng để dừng đường ống khi có xung đột.
 
-% Đ3: ID/EX + write enable
-Trong tầng giải mã, hai thanh ghi mới \texttt{ascon\_en\_ex} và \texttt{ascon\_rc\_ex} lưu tín hiệu cho phép và hằng số vòng khi lệnh chuyển từ ID sang EX. Hai thanh ghi này được cập nhật cùng điều kiện với các thanh ghi đường ống sẵn có, nên lệnh mới tự động tuân theo cơ chế dừng và xóa đường ống của lõi. Khối \texttt{ascon\_round} nhận trạng thái từ tập thanh ghi và hằng số từ \texttt{ascon\_rc\_ex}. Tín hiệu ghi trạng thái bằng \texttt{ascon\_en\_ex} AND \texttt{ex\_ready}, nghĩa là trạng thái mới được ghi đúng một lần, tại chu kỳ lệnh rời tầng EX.
+\begin{figure}[!htbp]
+  \centering
+  \begin{tikzpicture}[scale=0.85, every node/.style={transform shape}, font=\footnotesize, >={Stealth}, b/.style={draw, align=center, minimum height=1cm}, n/.style={b, fill=black!12}, lb/.style={font=\scriptsize}]
+    \node[b, minimum width=2.2cm] (dec) at (0,0) {Bộ giải mã};
+    \node[n, minimum width=3.2cm, minimum height=2.0cm] (pipe) at (5.0,0) {Thanh ghi ID/EX\\\texttt{ascon\_en\_ex}\\\texttt{ascon\_rounds\_ex}\\\texttt{ascon\_rc\_ex}};
+    \node[n, minimum width=2.6cm, minimum height=2.0cm] (rnd) at (10.4,0) {\texttt{ascon\_rounds}\\(1 đến $N$ vòng)};
+    \node[b, minimum width=4.4cm, minimum height=1.6cm] (rf) at (8.0,-4.0) {Tập thanh ghi\\10 thanh ghi trạng thái:\\\texttt{x12}--\texttt{x17}, \texttt{x28}--\texttt{x31}};
+    \node[b, fill=black!6, minimum width=3.0cm, minimum height=1.6cm] (ctrl) at (0,-4.0) {Khối điều khiển\\(phát hiện xung đột)};
+    \draw[->] (-2.6,0) node[left] {Lệnh} -- (dec);
+    \draw[->] (dec) -- node[above, lb] {thông tin lệnh} (pipe);
+    \draw[->] (pipe) -- node[above, lb] {số vòng,} node[below, lb] {hằng số} (rnd);
+    \draw[->] (9.6,-3.2) -- node[left, lb] {trạng thái} (9.6,-1.0);
+    \draw[->] (11.2,-1.0) -- node[right, lb] {trạng thái mới} (11.2,-4.0) -- (10.2,-4.0);
+    \draw[->] (6.0,-1.0) -- node[right, lb] {cho phép ghi} (6.0,-3.2);
+    \draw[->] (0,-0.5) -- node[right, lb] {lệnh ở ID} (0,-3.2);
+    \draw[->] (4.0,-1.0) -- (4.0,-3.7) -- node[above, lb] {lệnh ở EX} (1.5,-3.7);
+    \draw[->] (-1.5,-4.0) -- (-2.0,-4.0) -- node[left, lb] {dừng ID} (-2.0,-0.25) -- (-1.1,-0.25);
+    \draw[dashed] (3.2,1.3) -- (3.2,2.0);
+    \node[left] at (3.1,1.65) {Tầng ID};
+    \node[right] at (3.3,1.65) {Tầng EX};
+  \end{tikzpicture}
+  \caption{Đường dữ liệu của lệnh \texttt{asconp} trong lõi CV32E40P (khối tô đậm là phần bổ sung, khối tô nhạt là phần được sửa)}
+  \label{fig:datapath}
+\end{figure}
 
-% Đ4: register file
-Trong tập thanh ghi, cổng đọc mới ghép mười thanh ghi thành năm từ 64 bit theo Bảng~\ref{tab:state-map} và luôn đưa ra khối tính toán. Cổng ghi mới ghi đồng thời mười thanh ghi khi tín hiệu ghi trạng thái bật. Cổng này có ưu tiên cao hơn hai cổng ghi sẵn có; với 22 thanh ghi còn lại, mạch ghi không thay đổi.
+\subsection{Bộ giải mã}
+\label{subsec:ise-dec}
 
-% ---------------------------------------------------------------------
-\subsection{Hoạt động theo chu kỳ}
+Trong bộ giải mã, nhánh xử lý vùng custom-0 vốn chỉ dành cho các lệnh PULP, nên khi \texttt{COREV\_PULP = 0} mọi lệnh trong nhánh này đều bị coi là không hợp lệ. Thiết kế thêm một điều kiện vào nhánh này: nếu \texttt{funct3} bằng 3 và số vòng yêu cầu không vượt quá $N$ thì bật tín hiệu \texttt{ascon\_en}, ngược lại vẫn báo lệnh không hợp lệ như cũ. Số vòng và hằng số vòng được lấy trực tiếp từ các bit \texttt{[30:28]} và \texttt{[27:20]} của lệnh.
+
+Giống các lệnh khác, tín hiệu cho phép bị xóa khi khối điều khiển yêu cầu hủy lệnh đang giải mã, ví dụ khi đường ống đang dừng. Bộ giải mã còn xuất thêm một bản của tín hiệu cho phép chưa bị xóa, dành riêng cho mạch phát hiện xung đột. Nếu dùng bản đã bị xóa, tín hiệu dừng sẽ quay lại tắt chính nó, tạo thành một vòng hồi tiếp tổ hợp.
+
+\subsection{Tập thanh ghi}
+\label{subsec:ise-rf}
+
+Trong tập thanh ghi, đường đọc mới ghép mười thanh ghi thành năm từ 64 bit theo Bảng~\ref{tab:state-map} và luôn đưa ra khối tính toán, không qua bộ chọn nào. Đường ghi mới ghi đồng thời mười thanh ghi khi tín hiệu ghi trạng thái bật, với ưu tiên cao hơn hai cổng ghi sẵn có. Với 22 thanh ghi còn lại, mạch ghi giữ nguyên như lõi gốc. Đây là lý do số FF của lõi gần như không đổi: trạng thái 320 bit nằm trong chính các thanh ghi sẵn có, không cần thêm thanh ghi trạng thái riêng.
+
+\subsection{Thanh ghi ID/EX và ghi kết quả}
 \label{subsec:ise-timing}
 
-% Đ1: theo chu kỳ
-Một lệnh \texttt{asconp} đi qua đường ống như sau. Ở chu kỳ thứ nhất, lệnh nằm ở tầng ID; bộ giải mã nhận diện lệnh và tách hằng số vòng. Ở chu kỳ thứ hai, lệnh nằm ở tầng EX; khối \texttt{ascon\_round} tính vòng hoán vị từ giá trị hiện tại của mười thanh ghi, và kết quả được ghi vào tập thanh ghi ở sườn xung nhịp cuối chu kỳ. Lệnh \texttt{asconp} kế tiếp vào tầng EX ở chu kỳ sau và đọc được ngay trạng thái mới. Vì vậy, chuỗi lệnh \texttt{asconp} liên tiếp chạy với tốc độ một vòng hoán vị mỗi chu kỳ mà không cần chờ.
-% HÌNH gợi ý: giản đồ thời gian 3 lệnh asconp liên tiếp (ảnh dạng sóng XSim: ascon_en_ex, ascon_rc_ex, x12).
+Trong tầng giải mã, ba thanh ghi mới \texttt{ascon\_en\_ex}, \texttt{ascon\_rounds\_ex} và \texttt{ascon\_rc\_ex} lưu tín hiệu cho phép, số vòng và hằng số vòng khi lệnh chuyển từ ID sang EX. Các thanh ghi này cập nhật cùng điều kiện với các thanh ghi đường ống sẵn có, nên lệnh mới tự động tuân theo cơ chế dừng và xóa đường ống của lõi. Tín hiệu ghi trạng thái bằng \texttt{ascon\_en\_ex} AND \texttt{ex\_ready}, nghĩa là trạng thái mới được ghi đúng một lần, ở chu kỳ lệnh rời tầng EX.
 
-% =====================================================================
-\section{Xung đột dữ liệu và quy tắc lập trình}
+Theo từng chu kỳ, một lệnh \texttt{asconp} đi qua đường ống như sau. Ở chu kỳ thứ nhất, lệnh nằm ở tầng ID, bộ giải mã nhận diện lệnh và tách số vòng, hằng số vòng. Ở chu kỳ thứ hai, lệnh nằm ở tầng EX, khối \texttt{ascon\_rounds} tính các vòng hoán vị từ giá trị hiện tại của mười thanh ghi, và kết quả được ghi vào tập thanh ghi ở sườn xung nhịp cuối chu kỳ. Lệnh \texttt{asconp} kế tiếp vào tầng EX ở chu kỳ sau và đọc được ngay trạng thái mới. Nhờ vậy, chuỗi lệnh \texttt{asconp} liên tiếp chạy với tốc độ một lệnh mỗi chu kỳ mà không phải chờ.
+
+\subsection{Xung đột dữ liệu và quy tắc lập trình}
 \label{sec:ise-hazard}
 
-% Đ1: nguyên nhân
-Lệnh \texttt{asconp} khai báo \texttt{rs1} và \texttt{rd} đều là \texttt{x0}, nên cơ chế phát hiện xung đột và chuyển tiếp dữ liệu của lõi không biết lệnh này đọc và ghi mười thanh ghi trạng thái. Đồ án phân tích ba trường hợp xung đột theo hoạt động chu kỳ ở Mục~\ref{subsec:ise-timing} và Mục~\ref{subsec:cv32-pipeline}.
+Lệnh \texttt{asconp} khai báo \texttt{rs1} và \texttt{rd} đều là \texttt{x0}, nên cơ chế chuyển tiếp và phát hiện xung đột sẵn có của lõi không biết lệnh này thực ra đọc và ghi mười thanh ghi trạng thái. Dựa trên hoạt động theo chu kỳ ở Mục~\ref{subsec:ise-timing}, đồ án phân tích ba trường hợp có thể xảy ra.
 
-% Đ2: TH1 – ALU trước asconp
-Trường hợp thứ nhất là lệnh tính toán ghi một thanh ghi trạng thái ngay trước \texttt{asconp}, ví dụ lệnh XOR dữ liệu vào phần rate. Lệnh tính toán ghi kết quả ở cuối tầng EX của nó, tức là trước khi \texttt{asconp} vào tầng EX. Lệnh \texttt{asconp} vì vậy đọc được giá trị mới, và trường hợp này không gây lỗi.
+Trường hợp thứ nhất là một lệnh tính toán ghi vào thanh ghi trạng thái ngay trước \texttt{asconp}, ví dụ lệnh XOR dữ liệu vào phần rate. Lệnh tính toán ghi kết quả ở cuối tầng EX của nó, tức là trước khi \texttt{asconp} vào tầng EX, nên \texttt{asconp} vẫn đọc được giá trị mới. Trường hợp này không gây lỗi.
 
-% Đ3: TH2 – lw trước asconp
-Trường hợp thứ hai là lệnh nạp ghi thẳng vào một thanh ghi trạng thái ngay trước \texttt{asconp}. Lệnh nạp chỉ ghi ở cuối tầng WB, đúng chu kỳ \texttt{asconp} đang tính ở tầng EX, nên \texttt{asconp} đọc phải giá trị cũ. Lõi không tự chèn chu kỳ chờ, vì nó không thấy sự phụ thuộc. Quy tắc tương ứng là: giữa lệnh nạp vào thanh ghi trạng thái và lệnh \texttt{asconp} phải có ít nhất một lệnh khác.
+Trường hợp thứ hai là lệnh nạp ghi thẳng vào thanh ghi trạng thái ngay trước \texttt{asconp}. Lệnh nạp chỉ ghi ở cuối tầng WB, trùng với chu kỳ \texttt{asconp} đang tính ở tầng EX, nên \texttt{asconp} đọc phải giá trị cũ (Bảng~\ref{tab:hazard-pipe}a). Trường hợp thứ ba là lệnh ngay sau \texttt{asconp} đọc thanh ghi trạng thái. Lệnh này đọc toán hạng ở tầng ID trong đúng chu kỳ \texttt{asconp} đang tính ở tầng EX, khi trạng thái mới chưa được ghi; mạng chuyển tiếp của lõi lại không có đường từ khối Ascon, nên lệnh này cũng nhận giá trị cũ (Bảng~\ref{tab:hazard-pipe}c).
 
-% Đ4: TH3 – đọc ngay sau asconp
-Trường hợp thứ ba là lệnh ngay sau \texttt{asconp} đọc một thanh ghi trạng thái. Lệnh này đọc toán hạng ở tầng ID trong cùng chu kỳ \texttt{asconp} đang tính ở tầng EX, khi trạng thái mới chưa được ghi. Mạng chuyển tiếp của lõi chỉ chuyển tiếp kết quả của ALU và khối nạp, không có kết quả của \texttt{asconp}, nên lệnh này nhận giá trị cũ. Quy tắc tương ứng là: lệnh ngay sau \texttt{asconp} không được đọc thanh ghi trạng thái.
+\begin{table}[!htbp]
+  \centering
+  \caption{Giản đồ đường ống của hai trường hợp xung đột, khi chưa và đã có mạch phát hiện (\texttt{a2} cũ, \texttt{a2} mới: giá trị mà lệnh đọc được)}
+  \label{tab:hazard-pipe}
+  \small
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{|l|c|c|c|c|}
+    \hline
+    \textbf{Lệnh} & \textbf{Chu kỳ 1} & \textbf{2} & \textbf{3} & \textbf{4} \\
+    \hline
+    \multicolumn{5}{|l|}{\textit{(a) Lệnh nạp rồi tới \texttt{asconp}, chưa có mạch phát hiện}} \\
+    \hline
+    \texttt{lw a2, 0(s0)} & ID & EX & WB (ghi \texttt{a2}) & \\
+    \hline
+    \texttt{asconp} & IF & ID & EX (\texttt{a2} cũ) & \\
+    \hline
+    \multicolumn{5}{|l|}{\textit{(b) Như (a), có mạch phát hiện}} \\
+    \hline
+    \texttt{lw a2, 0(s0)} & ID & EX & WB (ghi \texttt{a2}) & \\
+    \hline
+    \texttt{asconp} & IF & ID (dừng) & ID & EX (\texttt{a2} mới) \\
+    \hline
+    \multicolumn{5}{|l|}{\textit{(c) \texttt{asconp} rồi tới lệnh đọc trạng thái, chưa có mạch phát hiện}} \\
+    \hline
+    \texttt{asconp} & ID & EX (ghi) & & \\
+    \hline
+    \texttt{add t0, a2, x0} & IF & ID (\texttt{a2} cũ) & EX & \\
+    \hline
+    \multicolumn{5}{|l|}{\textit{(d) Như (c), có mạch phát hiện}} \\
+    \hline
+    \texttt{asconp} & ID & EX (ghi) & & \\
+    \hline
+    \texttt{add t0, a2, x0} & IF & ID (dừng) & ID (\texttt{a2} mới) & EX \\
+    \hline
+  \end{tabular}
+\end{table}
 
-% Đ5: giải pháp phần mềm
-Đồ án xử lý cả hai quy tắc bằng phần mềm. Mỗi khối hợp ngữ chứa lệnh \texttt{asconp} được đặt một lệnh \texttt{nop} ở đầu và ở cuối, để mã C trình biên dịch sinh ra xung quanh không thể vi phạm quy tắc. Bên trong các vòng lặp hợp ngữ, dữ liệu được nạp vào các thanh ghi tạm khác rồi mới XOR vào trạng thái, và lệnh ngay sau lệnh \texttt{asconp} cuối cùng là lệnh rẽ nhánh chỉ đọc con trỏ dữ liệu. Cách làm này không tốn phần cứng, đổi lại người viết phần mềm phải tuân thủ quy tắc.
+Ở thiết kế tái hiện, lõi không tự chèn chu kỳ chờ vì không thấy sự phụ thuộc, nên phần mềm phải tuân thủ hai quy tắc, tương tự các quy tắc mà Steinegger và Primas đặt ra cho lõi RI5CY \cite{steinegger2020}. Quy tắc thứ nhất: giữa lệnh nạp vào thanh ghi trạng thái và lệnh \texttt{asconp} phải có ít nhất một lệnh khác. Quy tắc thứ hai: lệnh ngay sau \texttt{asconp} không được đọc thanh ghi trạng thái. Trong đồ án, mỗi khối hợp ngữ chứa \texttt{asconp} được đặt thêm lệnh \texttt{nop} ở chỗ tiếp giáp với mã C, để mã do trình biên dịch sinh ra xung quanh không thể vi phạm quy tắc. Bên trong các vòng lặp hợp ngữ, dữ liệu được nạp vào thanh ghi tạm rồi mới XOR vào trạng thái, và lệnh ngay sau lệnh \texttt{asconp} cuối cùng là lệnh rẽ nhánh chỉ đọc con trỏ dữ liệu. Cách này không tốn phần cứng, nhưng tính đúng đắn của chương trình phụ thuộc hoàn toàn vào sự cẩn thận của người viết mã.
 
-% =====================================================================
+\subsection{Phát hiện xung đột bằng phần cứng}
+\label{subsec:ise-hz}
+
+Thiết kế cải tiến chuyển trách nhiệm tránh xung đột từ phần mềm sang phần cứng. Khối điều khiển được bổ sung một điều kiện dừng tầng ID trong một chu kỳ khi xảy ra một trong hai trường hợp sau:
+\begin{itemize}
+  \item Lệnh ở tầng ID là \texttt{asconp}, trong khi lệnh ở tầng EX là lệnh nạp có thanh ghi đích thuộc mười thanh ghi trạng thái (Bảng~\ref{tab:hazard-pipe}b).
+  \item Lệnh ở tầng EX là \texttt{asconp}, trong khi lệnh ở tầng ID thực sự đọc một thanh ghi trạng thái (Bảng~\ref{tab:hazard-pipe}d). Trường hợp này bao gồm cả lệnh nhảy \texttt{jalr}, vốn đọc thanh ghi địa chỉ ngay ở tầng ID.
+\end{itemize}
+
+Việc kiểm tra một thanh ghi có thuộc trạng thái hay không chỉ cần tra một mặt nạ 32 bit \texttt{0xF003F000}, trong đó các bit 12 đến 17 và 28 đến 31 bằng 1. Mạch chỉ xét các cổng đọc mà lệnh thực sự sử dụng, nhờ đó không dừng nhầm với những lệnh tình cờ có trường thanh ghi trùng số hiệu nhưng không đọc thanh ghi đó. Khi phát hiện xung đột, mạch dùng lại đúng hai tín hiệu mà lõi vẫn dùng cho xung đột nạp -- dùng: tín hiệu chặn ghi của lệnh đang giải mã và tín hiệu dừng tầng ID. Vì vậy, không cần thêm máy trạng thái mới, và hai lệnh \texttt{asconp} liên tiếp vẫn chạy không bị dừng.
+
+Mạch phát hiện xung đột tốn ít tài nguyên: ở cấu hình hai vòng mỗi lệnh, nó chỉ tăng 6 LUT và không tăng FF so với cùng cấu hình không có mạch này. Đổi lại, phần mềm không cần chèn \texttt{nop} quanh các khối hợp ngữ nữa, và chương trình luôn chạy đúng kể cả khi người viết mã hay trình biên dịch vô tình đặt lệnh đọc trạng thái ngay sau \texttt{asconp}. Hình~\ref{fig:hz-wave} là dạng sóng mô phỏng của trường hợp lệnh nạp đứng ngay trước \texttt{asconp}, trong đó tầng ID bị giữ lại đúng một chu kỳ.
+% measurements.md, bảng E1/E2: N=2 5 555 LUT / 2 076 FF; N=2 + E1 5 561 / 2 076.
+
+\begin{figure}[!htbp]
+  \centering
+  \hinhcho{song-xung-dot.png}{0.95\textwidth}{Dạng sóng XSim ca \texttt{lw a2} ngay trước \texttt{asconp}: hiện \texttt{clk}, \texttt{instr\_rdata\_id}, \texttt{ascon\_en\_ex}, \texttt{load\_stall}, thanh ghi \texttt{x12}}
+  \caption{Dạng sóng mô phỏng khi mạch phát hiện xung đột dừng tầng ID một chu kỳ}
+  \label{fig:hz-wave}
+\end{figure}
+
 \section{Phần mềm sử dụng lệnh mở rộng}
 \label{sec:pa1-sw}
 
-% ---------------------------------------------------------------------
+Phần mềm dùng lệnh mới được phát triển qua hai bản. Cả hai bản đều gọi lệnh \texttt{asconp} bằng hợp ngữ nhúng thông qua chỉ thị \texttt{.insn}, đóng gói trong một macro C nhận số vòng và hằng số vòng đầu. Nhờ macro này, cùng một tệp nguồn được biên dịch cho cả hai thiết kế chỉ bằng cách đổi tham số số vòng mỗi lệnh và tham số có chèn \texttt{nop} hay không.
+
 \subsection{Bản 1: thay hàm hoán vị}
 \label{subsec:pa1-v1}
 
-% Đ1: bản 1
-Bản 1 giữ nguyên toàn bộ phần chế độ AEAD của PA0 và chỉ viết lại hàm hoán vị. Hàm mới gắn mười biến C vào đúng mười thanh ghi trạng thái bằng khai báo biến thanh ghi của GCC, nạp năm từ trạng thái từ bộ nhớ vào các biến này, chạy chuỗi lệnh \texttt{asconp}, rồi lưu trạng thái trở lại bộ nhớ. Ràng buộc \texttt{"+r"} của hợp ngữ nội tuyến báo cho trình biên dịch biết mười thanh ghi vừa được đọc vừa bị thay đổi. Bản này kiểm chứng lệnh mới trong chương trình thực tế với thay đổi phần mềm nhỏ nhất.
+Bản 1 giữ nguyên toàn bộ phần chế độ AEAD của phiên bản phần mềm thuần và chỉ viết lại hàm hoán vị. Hàm mới gắn mười biến C vào đúng mười thanh ghi trạng thái bằng khai báo biến thanh ghi của GCC, nạp trạng thái từ bộ nhớ vào các biến này, chạy chuỗi lệnh \texttt{asconp}, rồi lưu trạng thái trở lại bộ nhớ. Ràng buộc \texttt{"+r"} của hợp ngữ nhúng báo cho trình biên dịch biết mười thanh ghi vừa được đọc vừa bị thay đổi. Bản này giúp kiểm chứng lệnh mới trong một chương trình hoàn chỉnh với thay đổi phần mềm ít nhất.
 
-% Đ2: hạn chế của bản 1 → bản 2
-Ở bản 1, mỗi khối dữ liệu vẫn đi qua các hàm C đọc ghi từng byte và các phép dịch 64 bit trên RV32, cộng với việc nạp và lưu trạng thái ở mỗi lần gọi hoán vị. Khi hoán vị chỉ còn tám lệnh, các phần việc này chiếm phần lớn thời gian của mỗi khối (Mục~\ref{sec:exp-perf}). Đây là biểu hiện của định luật Amdahl: tăng tốc một phần chỉ có ích tới mức phần còn lại cho phép.
+Tuy nhiên, bản 1 chỉ nhanh hơn phần mềm thuần khoảng 3,5 lần với thông điệp dài. Nguyên nhân là mỗi khối dữ liệu vẫn đi qua các hàm C đọc ghi từng byte và các phép dịch 64 bit trên lõi 32 bit, cộng thêm việc nạp và lưu trạng thái ở mỗi lần gọi hoán vị. Khi hoán vị chỉ còn vài lệnh, chính những phần việc xung quanh này chiếm phần lớn thời gian. Đây là biểu hiện của định luật Amdahl: tăng tốc một phần chỉ có ích tới mức phần còn lại cho phép, và đó là lý do bản 2 ra đời.
+% measurements.md, mục "PA1 bản 1" (09/12, lõi 1 vòng/lệnh): 1 536 B 180 199 / 51 530 = 3,50×; ≈ 466 / 526 chu kỳ mỗi khối là mã C bao quanh.
 
-% ---------------------------------------------------------------------
 \subsection{Bản 2: vòng lặp xử lý khối bằng hợp ngữ}
 \label{subsec:pa1-v2}
 
-% Đ1: ý tưởng
-Bản 2 viết ba vòng lặp xử lý khối bằng hợp ngữ: hấp thụ dữ liệu liên kết, mã hóa và giải mã. Trạng thái được nạp vào mười thanh ghi một lần trước vòng lặp, nằm yên trong thanh ghi suốt các khối, và chỉ được lưu lại khi vòng lặp kết thúc. Dữ liệu được nạp và lưu theo từng từ 32 bit; nhờ thứ tự little-endian của chuẩn, các từ này được XOR thẳng vào thanh ghi trạng thái. Phần khởi tạo, khối cuối và kết thúc vẫn dùng mã C của bản 1.
+Bản 2 viết ba vòng lặp xử lý khối bằng hợp ngữ: hấp thụ dữ liệu liên kết, mã hóa và giải mã. Trạng thái được nạp vào mười thanh ghi một lần trước vòng lặp, nằm yên trong thanh ghi suốt các khối và chỉ được lưu lại khi vòng lặp kết thúc. Dữ liệu được nạp và lưu theo từng từ 32 bit; nhờ thứ tự little-endian của chuẩn, các từ này được XOR thẳng vào thanh ghi trạng thái mà không cần đảo byte. Phần khởi tạo, khối cuối và kết thúc vẫn dùng mã C của bản 1. Đây là bản phần mềm được dùng cho cả thiết kế tái hiện và thiết kế cải tiến trong toàn bộ các phép đo.
 
-% Đ2: listing
-Đoạn mã dưới đây là thân vòng lặp mã hóa. Mỗi lần lặp xử lý một khối 16 byte bằng 23 lệnh: bốn lệnh nạp, bốn lệnh XOR, bốn lệnh lưu bản mã, hai lệnh tăng con trỏ, tám lệnh \texttt{asconp} và một lệnh rẽ nhánh. Chỉ thị \texttt{.balign 4} đặt lệnh đầu vòng ở địa chỉ chia hết cho 4, để lệnh rẽ nhánh quay lại không tốn thêm chu kỳ; lý do được phân tích ở Mục~\ref{subsec:perf-pa1}.
+Đoạn mã dưới đây là thân vòng lặp mã hóa của thiết kế cải tiến. Mỗi lần lặp xử lý một khối 16 byte bằng 19 lệnh: bốn lệnh nạp, bốn lệnh XOR, bốn lệnh lưu bản mã, hai lệnh tăng con trỏ, bốn lệnh \texttt{asconp} hai vòng và một lệnh rẽ nhánh. Ở thiết kế tái hiện, bốn lệnh \texttt{asconp} được thay bằng tám lệnh một vòng, nên thân vòng lặp có 23 lệnh. Chỉ thị \texttt{.balign 4} đặt lệnh đầu vòng ở địa chỉ chia hết cho 4 để lệnh rẽ nhánh quay lại không tốn thêm chu kỳ; lý do được phân tích ở Mục~\ref{subsec:perf-pa1}. Toàn văn các vòng lặp được trình bày ở Phụ lục~B.
 
 \begin{lstlisting}[basicstyle=\ttfamily\small, frame=single, numbers=left, numberstyle=\tiny]
     .balign 4          # dau vong o dia chi chia het cho 4
@@ -303,22 +432,18 @@ Bản 2 viết ba vòng lặp xử lý khối bằng hợp ngữ: hấp thụ d�
     sw   a5, 12(c)
     addi p, p, 16
     addi c, c, 16
-    asconp 0xB4        # 8 lenh asconp = Ascon-p[8]
-    ...                # 0xA5, 0x96, 0x87, 0x78, 0x69, 0x5A
-    asconp 0x4B
+    asconp 2, 0xB4     # 4 lenh x 2 vong = Ascon-p[8]
+    asconp 2, 0x96
+    asconp 2, 0x78
+    asconp 2, 0x5A
     bne  p, end, 1b    # khong doc thanh ghi trang thai
 \end{lstlisting}
 
-% Đ3: tuân thủ quy tắc xung đột
-Vòng lặp tuân thủ các quy tắc ở Mục~\ref{sec:ise-hazard}. Dữ liệu được nạp vào các thanh ghi tạm \texttt{w0}--\texttt{w3} chứ không nạp thẳng vào thanh ghi trạng thái. Lệnh đứng ngay trước lệnh \texttt{asconp} đầu tiên là lệnh tăng con trỏ, và lệnh ngay sau lệnh \texttt{asconp} cuối cùng là lệnh rẽ nhánh, cả hai đều không chạm vào trạng thái. Vòng lặp giải mã khác ở chỗ khối bản rõ được tính vào một thanh ghi tạm để lưu ra bộ nhớ, sau đó phần rate được thay bằng chính khối bản mã.
+Trong đoạn mã trên, \texttt{asconp 2, 0xB4} là cách viết gọn của macro phát lệnh, tương ứng chỉ thị \texttt{.insn i 0x0B, 3, x0, x0, 0x1B4}. Vòng lặp tuân thủ các quy tắc ở Mục~\ref{sec:ise-hazard} ngay cả khi không có mạch phát hiện xung đột: dữ liệu được nạp vào các thanh ghi tạm \texttt{w0}--\texttt{w3} chứ không nạp thẳng vào trạng thái, lệnh đứng trước \texttt{asconp} đầu tiên là lệnh tăng con trỏ, và lệnh đứng sau \texttt{asconp} cuối cùng là lệnh rẽ nhánh. Vì vậy, mạch phát hiện xung đột không phải dừng đường ống lần nào bên trong vòng lặp. Vòng lặp giải mã khác ở chỗ khối bản rõ được tính vào một thanh ghi tạm để lưu ra bộ nhớ, sau đó phần rate của trạng thái được thay bằng chính khối bản mã.
 
-% Đ4: inline asm details
-Các vòng lặp được viết bằng hợp ngữ nội tuyến trong tệp C. Ràng buộc \texttt{"=\&r"} cho các thanh ghi tạm yêu cầu trình biên dịch không gán chúng trùng với thanh ghi đầu vào, và khai báo \texttt{"memory"} báo rằng khối hợp ngữ đọc ghi bộ nhớ. Vòng lặp có dạng kiểm tra điều kiện ở cuối, nên luôn chạy ít nhất một lần; mã C chỉ gọi vòng lặp khi số khối đủ 16 byte lớn hơn 0.
+Các vòng lặp được viết bằng hợp ngữ nhúng ngay trong tệp C. Ràng buộc \texttt{"=\&r"} cho các thanh ghi tạm yêu cầu trình biên dịch không gán chúng trùng với thanh ghi đầu vào, còn khai báo \texttt{"memory"} báo rằng khối hợp ngữ có đọc ghi bộ nhớ. Vòng lặp kiểm tra điều kiện ở cuối nên luôn chạy ít nhất một lần; mã C chỉ gọi vòng lặp khi số khối đủ 16 byte lớn hơn 0.
 
-% =====================================================================
-\section*{Kết chương}
-\addcontentsline{toc}{section}{Kết chương}
-
-Chương này đã trình bày thiết kế và triển khai hệ thống. SoC thử nghiệm gồm lõi CV32E40P, bộ nhớ hai cổng 32~KB, tám thanh ghi kết quả đọc qua VIO, xung nhịp 25~MHz và mạch reset chống mất khóa. Phiên bản phần mềm thuần PA0 cài đặt Ascon-AEAD128 theo đặc tả, với 156 lệnh cho mỗi vòng hoán vị. Lệnh mở rộng \texttt{asconp} thực hiện một vòng hoán vị trên trạng thái nằm cố định trong mười thanh ghi, được tích hợp vào lõi bằng sửa đổi ở ba tệp và hoàn thành trong một chu kỳ. Các xung đột dữ liệu do toán hạng ngầm định được tránh bằng quy tắc lập trình. Hai bản phần mềm PA1 lần lượt thay hàm hoán vị và chuyển các vòng lặp xử lý khối sang hợp ngữ. Chương~5 đánh giá tính đúng đắn, hiệu năng và tài nguyên của các phương án này trên kit PYNQ-Z2.
+\bigskip
+Tóm lại, chương này đã trình bày thiết kế và triển khai hệ thống. SoC thử nghiệm gồm lõi CV32E40P, bộ nhớ hai cổng 32~KB, tám thanh ghi kết quả đọc qua VIO, xung nhịp 25~MHz và mạch reset đồng bộ. Phiên bản phần mềm thuần cần 156 lệnh cho mỗi vòng hoán vị, trong khi lệnh \texttt{asconp} thực hiện một hoặc nhiều vòng trong một chu kỳ trên trạng thái nằm cố định trong mười thanh ghi. Thiết kế tái hiện dùng một vòng mỗi lệnh và tránh xung đột bằng quy tắc lập trình; thiết kế cải tiến dùng hai vòng mỗi lệnh và tự phát hiện xung đột bằng phần cứng. Chương~5 sẽ đánh giá tính đúng đắn, hiệu năng và tài nguyên của các cấu hình này trên kit PYNQ-Z2.
 
 \end{document}

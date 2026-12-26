@@ -45,7 +45,7 @@ static inline uint32_t read_mcycle(void)
     return c;
 }
 
-// CRC-32 chuẩn (giống zlib/PNG): đa thức đảo 0xEDB88320, giá trị đầu 0xFFFFFFFF, cuối cùng đảo bit.
+// CRC-32 chuẩn: đa thức đảo 0xEDB88320, giá trị đầu 0xFFFFFFFF, cuối cùng đảo bit.
 // Tính từng bit, không dùng bảng -> code nhỏ. Cộng dồn qua nhiều lần gọi = CRC của cả chuỗi nối lại.
 static uint32_t crc32_update(uint32_t crc, const uint8_t *b, unsigned n)
 {

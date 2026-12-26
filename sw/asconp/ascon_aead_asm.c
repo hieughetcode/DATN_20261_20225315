@@ -1,11 +1,41 @@
 #include <stdint.h>
 #include <stddef.h>
 
-// 1 lệnh asconp: opcode 0x0B, funct3 3, imm = hằng số vòng
-#define ASCONP(rc) ".insn i 0x0B, 3, x0, x0, " #rc "\n\t"
-// 8 vòng cuối (B4 ... 4B) dùng chung cho p8 và p12
-#define P8 ASCONP(0x0B4) ASCONP(0x0A5) ASCONP(0x096) ASCONP(0x087) \
-    ASCONP(0x078) ASCONP(0x069) ASCONP(0x05A) ASCONP(0x04B)
+// Tùy chọn biên dịch của phần mở rộng. Mặc định = cấu hình CHÍNH N=2 + E1 (chốt 19/12), cần phần cứng mặc định.
+//   -DASCON_RPI=n    E2: số vòng mỗi lệnh asconp (1, 2, 4 hoặc 8); phần cứng phải có ASCON_CFG_ROUNDS >= n
+//   -DASCON_HW_HZ=1  E1: lõi tự dừng khi có xung đột -> bỏ các nop chèn tay quanh asconp; =0: giữ nop
+//   Bản tái hiện bài (1) (phần cứng 1 vòng, không E1): -DASCON_RPI=1 -DASCON_HW_HZ=0
+#ifndef ASCON_RPI
+#define ASCON_RPI 2
+#endif
+#ifndef ASCON_HW_HZ
+#define ASCON_HW_HZ 1
+#endif
+#if ASCON_HW_HZ
+#define HZ_NOP ""
+#else
+#define HZ_NOP "nop\n\t"
+#endif
+
+// 1 lệnh asconp làm r vòng: opcode 0x0B, funct3 3, imm = {0, r - 1 (3 bit), hằng số vòng đầu (8 bit)}
+#define ASCONP(r, rc) ".insn i 0x0B, 3, x0, x0, ((" #r "-1)<<8)|" #rc "\n\t"
+// P8 = 8 vòng cuối (B4 ... 4B) dùng chung cho p8 và p12; P4 = 4 vòng đầu của p12 (F0 E1 D2 C3)
+#if ASCON_RPI == 1
+#define P4 ASCONP(1, 0x0F0) ASCONP(1, 0x0E1) ASCONP(1, 0x0D2) ASCONP(1, 0x0C3)
+#define P8 ASCONP(1, 0x0B4) ASCONP(1, 0x0A5) ASCONP(1, 0x096) ASCONP(1, 0x087) \
+    ASCONP(1, 0x078) ASCONP(1, 0x069) ASCONP(1, 0x05A) ASCONP(1, 0x04B)
+#elif ASCON_RPI == 2
+#define P4 ASCONP(2, 0x0F0) ASCONP(2, 0x0D2)
+#define P8 ASCONP(2, 0x0B4) ASCONP(2, 0x096) ASCONP(2, 0x078) ASCONP(2, 0x05A)
+#elif ASCON_RPI == 4
+#define P4 ASCONP(4, 0x0F0)
+#define P8 ASCONP(4, 0x0B4) ASCONP(4, 0x078)
+#elif ASCON_RPI == 8
+#define P4 ASCONP(4, 0x0F0)
+#define P8 ASCONP(8, 0x0B4)
+#else
+#error "ASCON_RPI phai la 1, 2, 4 hoac 8"
+#endif
 
 // Ascon-p[nr] bằng lệnh asconp: nạp state vào 10 thanh ghi -> nr lệnh -> cất ra
 static void ascon_p(uint64_t s[5], int nr)
@@ -18,11 +48,11 @@ static void ascon_p(uint64_t s[5], int nr)
     register uint32_t t5 asm("t5") = (uint32_t)s[4], t6 asm("t6") = (uint32_t)(s[4] >> 32);
 
     if (nr == 12) // p12: F0 E1 D2 C3 + 8 vòng cuối
-        asm volatile("nop\n\t" ASCONP(0x0F0) ASCONP(0x0E1) ASCONP(0x0D2) ASCONP(0x0C3) P8 "nop"
+        asm volatile(HZ_NOP P4 P8 HZ_NOP
                      : "+r"(a2), "+r"(a3), "+r"(a4), "+r"(a5), "+r"(a6),
                        "+r"(a7), "+r"(t3), "+r"(t4), "+r"(t5), "+r"(t6));
     else // p8
-        asm volatile("nop\n\t" P8 "nop"
+        asm volatile(HZ_NOP P8 HZ_NOP
                      : "+r"(a2), "+r"(a3), "+r"(a4), "+r"(a5), "+r"(a6),
                        "+r"(a7), "+r"(t3), "+r"(t4), "+r"(t5), "+r"(t6));
 
@@ -67,7 +97,7 @@ static void absorb_blocks(uint64_t s[5], const uint8_t *a, size_t nb)
         "addi %[a], %[a], 16\n\t"
         P8
         "bne  %[a], %[end], 1b\n\t"
-        "nop"
+        HZ_NOP
         : STATE_OPS, [a] "+r"(a), [w0] "=&r"(w0), [w1] "=&r"(w1), [w2] "=&r"(w2), [w3] "=&r"(w3)
         : [end] "r"(end)
         : "memory");
@@ -99,7 +129,7 @@ static void encrypt_blocks(uint64_t s[5], uint8_t *c, const uint8_t *p, size_t n
         "addi %[c], %[c], 16\n\t"
         P8
         "bne  %[p], %[end], 1b\n\t"
-        "nop"
+        HZ_NOP
         : STATE_OPS, [p] "+r"(p), [c] "+r"(c), [w0] "=&r"(w0), [w1] "=&r"(w1), [w2] "=&r"(w2), [w3] "=&r"(w3)
         : [end] "r"(end)
         : "memory");
@@ -135,7 +165,7 @@ static void decrypt_blocks(uint64_t s[5], uint8_t *p, const uint8_t *c, size_t n
         "addi %[p], %[p], 16\n\t"
         P8
         "bne  %[c], %[end], 1b\n\t"
-        "nop"
+        HZ_NOP
         : STATE_OPS, [p] "+r"(p), [c] "+r"(c), [w0] "=&r"(w0), [w1] "=&r"(w1), [w2] "=&r"(w2), [w3] "=&r"(w3), [x] "=&r"(x)
         : [end] "r"(end)
         : "memory");

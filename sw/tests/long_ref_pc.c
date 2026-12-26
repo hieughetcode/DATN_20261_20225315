@@ -3,10 +3,7 @@
 // Chương trình mã hoá đúng đầu vào mà bench_aead.c dùng ở phần đo chu kỳ:
 //   Key = 00..0F, Nonce = 10..1F, PT[i] = (0x20 + i) mod 256, AD rỗng, độ dài 0/64/256/1024/1536 byte
 // rồi in CRC-32 của CT‖tag từng độ dài. Dán 5 giá trị in ra vào bảng LONG_CRC trong bench_aead.c.
-//
-// Vì sao tin được đáp án: ascon_aead.c (PA0) đã đúng 1089/1089 KAT trên PC (kat_check_pc.c).
-//
-// Build + chạy (từ thư mục gốc repo):
+// Build:
 //   gcc -O2 -std=c99 -o sw/build/long_ref.exe sw/baseline/ascon_round.c sw/baseline/ascon_aead.c sw/tests/long_ref_pc.c
 //   sw/build/long_ref.exe
 

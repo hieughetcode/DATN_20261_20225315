@@ -6,7 +6,7 @@ description: Viết quyển ĐATN (LaTeX, template SOICT) theo lộ trình M1–
 # Viết quyển đồ án theo lộ trình
 
 Đề tài: mở rộng tập lệnh CV32E40P tăng tốc Ascon-AEAD128 (NIST SP 800-232) trên PYNQ-Z2.
-Quyển viết LaTeX trên Overleaf (template SOICT), nháp trong `report/Chuong/`, tài liệu tham khảo trong `report/refs_ch1.bib` (sẽ đổi thành `report/refs.bib`).
+Quyển viết LaTeX trên Overleaf (template SOICT), nháp trong `report/Chuong/`, tài liệu tham khảo trong `report/Danh_sach_tai_lieu_tham_khao.bib`; file chính `report/DoAn.tex` (theo template gốc `report/SOICT_DATN_Research_VIE_Template/`).
 
 ## 0. Trước khi viết bất kỳ mục nào
 

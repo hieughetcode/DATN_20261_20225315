@@ -1,155 +1,199 @@
 \documentclass[../DoAn.tex]{subfiles}
 \begin{document}
 
-% NHÁP mentor 12/12/2026 – Chương 3 (công nghệ sử dụng), bám khung mục lục mẫu.
-% Nguồn: notes/reading/cv32e40p.md (manual v1.8.3), sw/build.ps1, sw/common/, hw/constr/,
-% notes/measurements.md (chi phí đọc mcycle). Số liệu tài nguyên XC7Z020 lấy từ DS190 – KIỂM TRA.
+% NHÁP mentor 20/12, viết lại theo giọng quyển tham khảo. Số liệu: notes/measurements.md (BẢNG CHỐT).
+Chương~2 đã trình bày phần lý thuyết về RISC-V và Ascon-AEAD128. Chương này giới thiệu các công nghệ được dùng để hiện thực đồ án, gồm ngôn ngữ mô tả phần cứng, lõi xử lý, giao thức bus, nền tảng FPGA và các công cụ phần mềm. Với mỗi công nghệ, chương nêu ngắn gọn công nghệ đó là gì, được dùng vào việc gì trong đồ án và vì sao được lựa chọn.
 
-Chương~2 đã trình bày cơ sở lý thuyết của RISC-V và Ascon-AEAD128. Chương này giới thiệu các công nghệ được dùng để hiện thực hệ thống. Mục~\ref{sec:toolchain} trình bày bộ công cụ biên dịch phần mềm. Mục~\ref{sec:sv} và Mục~\ref{sec:fpga} trình bày ngôn ngữ mô tả phần cứng, công nghệ FPGA và kit PYNQ-Z2. Mục~\ref{sec:cv32e40p} và Mục~\ref{sec:obi} trình bày lõi CV32E40P và giao thức bus của lõi. Mục~\ref{sec:vivado} trình bày môi trường Vivado cùng các chỉ số dùng để đánh giá thiết kế.
-
-% =====================================================================
-\section{Bộ công cụ biên dịch GNU cho RISC-V}
-\label{sec:toolchain}
-
-% Đ1: toolchain gồm gì
-Phần mềm của đồ án được biên dịch bằng bộ công cụ GNU dựng sẵn cho RISC-V, gồm trình biên dịch GCC và bộ tiện ích Binutils. Đồ án dùng bản phân phối xPack \texttt{riscv-none-elf-gcc} phiên bản 15.2.0, không sửa đổi. Quá trình dịch đi qua bốn bước. GCC dịch mã C thành hợp ngữ. Trình hợp dịch \texttt{as} dịch hợp ngữ thành mã máy, kể cả các lệnh khai báo bằng chỉ thị \texttt{.insn} \cite{gnu_as}. Trình liên kết \texttt{ld} ghép các tệp đối tượng và đặt mã, dữ liệu vào đúng địa chỉ bộ nhớ. Cuối cùng, \texttt{objcopy} chuyển tệp ELF thành tệp nội dung bộ nhớ dạng văn bản để nạp vào BRAM.
-
-% Đ2: cờ biên dịch
-Các tùy chọn \texttt{-march=rv32imc\_zicsr -mabi=ilp32} chỉ định tập lệnh RV32IMC kèm Zicsr, đúng với cấu hình của lõi. Tùy chọn \texttt{-nostdlib} và \texttt{-ffreestanding} loại bỏ thư viện C chuẩn, vì chương trình chạy trực tiếp trên phần cứng mà không có hệ điều hành. Mức tối ưu mặc định là \texttt{-O2}.
-
-% Đ3: crt0 + link.ld
-Chương trình không có hệ điều hành nên cần hai tệp hỗ trợ tự viết. Tệp khởi động \texttt{crt0.S} được đặt tại địa chỉ 0, nơi lõi bắt đầu chạy sau khi hết reset. Tệp này đặt con trỏ ngăn xếp ở cuối bộ nhớ, xóa vùng biến toàn cục chưa khởi tạo (\texttt{.bss}) rồi gọi hàm \texttt{main}. Kịch bản liên kết \texttt{link.ld} khai báo một vùng nhớ 32~KB bắt đầu từ địa chỉ 0 và xếp lần lượt các đoạn mã, hằng số và dữ liệu vào vùng đó.
-
-% =====================================================================
 \section{Ngôn ngữ mô tả phần cứng SystemVerilog}
 \label{sec:sv}
 
-% Đ1: SV là gì, dùng để làm gì trong đồ án
-SystemVerilog là ngôn ngữ mô tả và kiểm chứng phần cứng được chuẩn hóa trong IEEE 1800 \cite{sv2017}. Ngôn ngữ này cho phép mô tả mạch ở mức truyền thanh ghi (Register-Transfer Level -- RTL): các thanh ghi được cập nhật theo xung nhịp và các mạch tổ hợp nối giữa chúng. Lõi CV32E40P được viết bằng SystemVerilog, nên toàn bộ phần cứng của đồ án cũng dùng ngôn ngữ này.
+SystemVerilog là ngôn ngữ mô tả và kiểm chứng phần cứng được chuẩn hóa trong IEEE 1800, phát triển tiếp từ Verilog. Ngôn ngữ này mô tả mạch ở mức truyền thanh ghi (Register-Transfer Level -- RTL), tức là mô tả các thanh ghi cập nhật theo xung nhịp và các mạch tổ hợp nằm giữa chúng. Lý do chọn SystemVerilog khá đơn giản: lõi CV32E40P được viết bằng ngôn ngữ này, nên phần cứng thêm vào lõi và phần hệ thống bao quanh cũng dùng cùng ngôn ngữ để ghép nối trực tiếp, không cần lớp chuyển đổi nào.
 
-% Đ2: các cấu trúc dùng nhiều
-Đồ án sử dụng chủ yếu ba cấu trúc. Khối \texttt{always\_ff} mô tả phần tử nhớ cập nhật ở sườn xung nhịp, ví dụ thanh ghi kết quả hay thanh ghi đường ống. Khối \texttt{always\_comb} mô tả mạch tổ hợp, ví dụ mạch tính một vòng hoán vị. Kiểu mảng đóng gói nhiều chiều, như \texttt{logic [4:0][63:0]}, biểu diễn gọn trạng thái 320 bit thành năm từ 64 bit. Các bộ kiểm thử (testbench) cũng được viết bằng SystemVerilog và chạy trên trình mô phỏng của Vivado.
+Đồ án sử dụng một số cấu trúc chính của SystemVerilog như sau:
+\begin{itemize}
+  \item \texttt{always\_ff} và \texttt{always\_comb}: lần lượt mô tả phần tử nhớ cập nhật ở sườn xung nhịp (thanh ghi đường ống, thanh ghi kết quả) và mạch tổ hợp (mạch tính một vòng hoán vị). Công cụ sẽ cảnh báo nếu nội dung khối không đúng loại mạch đã khai báo.
+  \item Mảng đóng gói nhiều chiều: kiểu \texttt{logic [4:0][63:0]} biểu diễn trạng thái 320 bit thành năm từ 64 bit, giúp mã RTL bám sát cách viết của đặc tả.
+  \item \texttt{package} và vòng lặp \texttt{generate}: gói \texttt{ascon\_pkg} chứa các tham số cấu hình dùng chung, còn vòng lặp \texttt{for} ở mức mô-đun cho phép sinh ra $N$ khối tính vòng nối tiếp nhau từ cùng một đoạn mã.
+\end{itemize}
 
-% =====================================================================
-\section{Công nghệ FPGA và kit PYNQ-Z2}
-\label{sec:fpga}
+Các bộ kiểm thử (testbench) cũng được viết bằng SystemVerilog và chạy trên trình mô phỏng của Vivado, nên toàn bộ phần cứng của đồ án chỉ dùng một ngôn ngữ duy nhất.
 
-% Đ1: FPGA là gì, tài nguyên
-Mảng cổng lập trình được dạng trường (Field-Programmable Gate Array -- FPGA) là vi mạch có thể cấu hình lại để thực hiện một mạch số bất kỳ. Thiết kế RTL được ánh xạ lên bốn loại tài nguyên chính của FPGA. Bảng tra cứu (Look-Up Table -- LUT) hiện thực các hàm logic tổ hợp. Flip-flop (FF) lưu trữ các bit trạng thái. Khối nhớ BRAM (Block RAM) cung cấp bộ nhớ dung lượng lớn. Khối DSP thực hiện phép nhân. Số LUT và FF sử dụng là thước đo chi phí phần cứng chính trong đồ án.
-
-% Đ2: Zynq XC7Z020
-Đồ án sử dụng vi mạch Zynq-7000 XC7Z020 của AMD. Vi mạch này gồm hai phần: hệ thống xử lý (Processing System -- PS) với hai lõi ARM Cortex-A9, và phần logic lập trình được (Programmable Logic -- PL) \cite{ds190}. Phần PL có 53~200 LUT, 106~400 FF, 140 khối BRAM 36~Kb và 220 khối DSP \cite{ds190}. Đồ án chỉ dùng phần PL; toàn bộ hệ thống RISC-V được hiện thực trên đó, không sử dụng lõi ARM.
-% KIỂM TRA số tài nguyên XC7Z020 trong DS190, bảng "Zynq-7000 SoC Family".
-
-% Đ3: kit PYNQ-Z2
-Kit PYNQ-Z2 của hãng TUL gắn vi mạch XC7Z020 trong gói \texttt{clg400}, tốc độ \texttt{-1} \cite{pynqz2_rm}. Đồ án sử dụng các thành phần sau của kit: nguồn xung nhịp 125~MHz nối vào chân H16 của phần PL, nút bấm BTN0 làm tín hiệu reset, bốn đèn LED hiển thị trạng thái, và cổng USB dùng cho nạp cấu hình và giao tiếp JTAG.
-% Chân H16, D19 (BTN0), R14/P14/N16/M14 (LED) lấy từ hw/constr/pynq_z2_top.xdc.
-
-% =====================================================================
 \section{Lõi xử lý CV32E40P}
 \label{sec:cv32e40p}
 
-% ---------------------------------------------------------------------
-\subsection{Tổng quan và cấu hình}
-\label{subsec:cv32-overview}
+CV32E40P là lõi RISC-V 32 bit mã nguồn mở do tổ chức OpenHW Group phát triển tiếp từ lõi RI5CY của nhóm PULP \cite{cv32e40p_um}. Lõi thực thi lệnh theo thứ tự (in-order), hỗ trợ tập lệnh RV32IMC cùng các phần mở rộng Zicsr và Zifencei. Đồ án chọn lõi này vì ba lý do. Thứ nhất, CV32E40P là phiên bản kế thừa của RI5CY, lõi mà Steinegger và Primas đã dùng \cite{steinegger2020}, nên việc tái hiện thiết kế gốc trên lõi này có cơ sở so sánh hợp lý. Thứ hai, lõi đã được kiểm chứng theo quy trình công nghiệp và có tài liệu đầy đủ, giúp giảm rủi ro khi sửa đổi bên trong. Thứ ba, lõi có đường ống bốn tầng và bộ đếm hiệu năng sẵn có, đủ để đo chính xác số chu kỳ thực thi.
 
-% Đ1: CV32E40P là gì
-CV32E40P là lõi RISC-V 32 bit mã nguồn mở do tổ chức OpenHW Group phát triển từ lõi RI5CY \cite{cv32e40p_um}. Lõi thực thi lệnh theo thứ tự (in-order) và hỗ trợ tập lệnh RV32IMC cùng các phần mở rộng Zicsr và Zifencei. Đồ án sử dụng phiên bản v1.8.3 và giữ nguyên mã nguồn gốc, chỉ sửa ba tệp liên quan trực tiếp tới lệnh mới (Mục~\ref{sec:ise-integration}).
+Đồ án sử dụng phiên bản v1.8.3 với các tham số cấu hình sau. Tham số \texttt{FPU = 0} bỏ khối tính số thực. Tham số \texttt{COREV\_PULP = 0} tắt các lệnh mở rộng riêng của nhóm PULP \cite{cv32e40p_um}; việc tắt này là bắt buộc, vì các lệnh PULP chiếm vùng mã lệnh custom-0 mà lệnh mới của đồ án cần dùng. Tập thanh ghi được hiện thực bằng flip-flop, phù hợp với FPGA hơn phiên bản dùng latch. Khối cổng xung nhịp (clock gate) được thay bằng một dây nối thẳng, vì trên FPGA không nên tạo xung nhịp bằng mạch logic.
 
-% Đ2: tham số cấu hình
-Lõi có các tham số cấu hình lúc tổng hợp. Đồ án đặt \texttt{FPU = 0} để bỏ khối tính số thực, và \texttt{NUM\_MHPMCOUNTERS = 1}. Tham số \texttt{COREV\_PULP} được đặt bằng 0 để tắt các lệnh mở rộng riêng của nhóm PULP \cite{cv32e40p_um}. Việc tắt này là bắt buộc, vì các lệnh PULP chiếm các vùng mã lệnh custom, trùng với mã lệnh \texttt{0x0B} dành cho lệnh Ascon-p. Tập thanh ghi được hiện thực bằng flip-flop, phù hợp với FPGA.
-
-% ---------------------------------------------------------------------
 \subsection{Đường ống bốn tầng}
 \label{subsec:cv32-pipeline}
 
-% Đ1: 4 tầng
-Lõi CV32E40P có đường ống bốn tầng \cite{cv32e40p_um}. Tầng nạp lệnh (IF) lấy lệnh từ bộ nhớ qua một bộ đệm nạp trước và chuyển lệnh nén 16 bit thành lệnh 32 bit tương đương. Tầng giải mã (ID) giải mã lệnh và đọc toán hạng từ tập thanh ghi; bộ giải mã, tập thanh ghi và bộ điều khiển đường ống đều nằm trong tầng này. Tầng thực thi (EX) chứa ALU, bộ nhân và bộ chia; kết quả của các lệnh tính toán được ghi vào tập thanh ghi ngay ở cuối tầng này. Tầng ghi lại (WB) chỉ dùng cho lệnh nạp: dữ liệu từ bộ nhớ về trễ một chu kỳ và được ghi vào tập thanh ghi ở tầng này.
-% HÌNH gợi ý: sơ đồ khối đường ống IF–ID–EX–WB (vẽ lại theo manual CV32E40P).
+Đường ống của CV32E40P gồm bốn tầng như Hình~\ref{fig:cv32-pipeline} \cite{cv32e40p_um}:
+\begin{itemize}
+  \item Tầng nạp lệnh (Instruction Fetch -- IF): lấy lệnh từ bộ nhớ qua một bộ đệm nạp trước, đồng thời chuyển lệnh nén 16 bit thành lệnh 32 bit tương đương.
+  \item Tầng giải mã (Instruction Decode -- ID): giải mã lệnh và đọc toán hạng từ tập thanh ghi. Bộ giải mã, tập thanh ghi và khối điều khiển đường ống đều nằm ở tầng này.
+  \item Tầng thực thi (Execute -- EX): chứa ALU, bộ nhân và bộ chia. Kết quả của các lệnh tính toán được ghi vào tập thanh ghi ngay ở cuối tầng này.
+  \item Tầng ghi lại (Writeback -- WB): chỉ dùng cho lệnh nạp, vì dữ liệu từ bộ nhớ về trễ một chu kỳ và được ghi vào tập thanh ghi ở tầng này.
+\end{itemize}
 
-% Đ2: hai cổng ghi
-Vì kết quả tính toán được ghi ở EX còn dữ liệu nạp được ghi ở WB, tập thanh ghi của lõi có hai cổng ghi độc lập. Tập thanh ghi gốc có ba cổng đọc và hai cổng ghi, mỗi cổng chỉ truy cập một thanh ghi 32 bit trong mỗi chu kỳ. Đặc điểm này quyết định cách tích hợp lệnh Ascon-p, vốn cần đọc và ghi mười thanh ghi cùng lúc.
+\begin{figure}[!htbp]
+  \centering
+  \begin{tikzpicture}[font=\footnotesize, >={Stealth}, st/.style={draw, align=center, minimum width=2.7cm, minimum height=1.5cm}, rg/.style={draw, fill=black!12, minimum width=0.25cm, minimum height=1.5cm}]
+    \node[st] (if) at (0,0) {IF\\nạp lệnh,\\giải nén lệnh};
+    \node[rg] at (1.75,0) {};
+    \node[st] (id) at (3.5,0) {ID\\giải mã, đọc\\tập thanh ghi};
+    \node[rg] at (5.25,0) {};
+    \node[st] (ex) at (7.0,0) {EX\\ALU, nhân, chia,\\ghi kết quả};
+    \node[rg] at (8.75,0) {};
+    \node[st] (wb) at (10.5,0) {WB\\ghi dữ liệu\\nạp};
+    \node[draw, minimum width=2.7cm, minimum height=0.8cm] (im) at (0,-2.2) {Bus lệnh};
+    \node[draw, minimum width=6.2cm, minimum height=0.8cm] (dm) at (8.75,-2.2) {Bus dữ liệu};
+    \draw[<->] (if) -- (im);
+    \draw[->] (7.0,-0.75) -- (7.0,-1.8);
+    \draw[->] (10.5,-1.8) -- (10.5,-0.75);
+    \draw[->] (7.0,0.75) -- (7.0,1.2) -- node[above] {chuyển tiếp EX $\rightarrow$ ID} (3.8,1.2) -- (3.8,0.75);
+    \draw[->] (10.5,0.75) -- (10.5,2.1) -- node[above] {chuyển tiếp WB $\rightarrow$ ID} (3.2,2.1) -- (3.2,0.75);
+  \end{tikzpicture}
+  \caption{Đường ống bốn tầng của lõi CV32E40P (vẽ lại theo \cite{cv32e40p_um})}
+  \label{fig:cv32-pipeline}
+\end{figure}
 
-% Đ3: forwarding + load-use
-Để giảm thời gian chờ, lõi chuyển tiếp (forwarding) kết quả từ tầng EX về tầng ID, nên lệnh tính toán có thể dùng ngay kết quả của lệnh ngay trước. Ngoại lệ là lệnh dùng ngay kết quả của một lệnh nạp: lõi phải dừng một chu kỳ, gọi là xung đột nạp -- dùng (load-use) \cite{cv32e40p_um}. Bảng~\ref{tab:latency} liệt kê số chu kỳ của các nhóm lệnh chính khi bộ nhớ không bắt chờ, đúng với hệ thống của đồ án.
+Để giảm thời gian chờ, lõi chuyển tiếp (forwarding) kết quả từ tầng EX và tầng WB về tầng ID, nhờ đó một lệnh có thể dùng ngay kết quả của lệnh tính toán đứng trước nó. Ngoại lệ là khi một lệnh dùng ngay dữ liệu của lệnh nạp liền trước: lõi phải dừng một chu kỳ để chờ dữ liệu về, gọi là xung đột nạp -- dùng (load-use) \cite{cv32e40p_um}. Bảng~\ref{tab:latency} tóm tắt số chu kỳ của các nhóm lệnh chính trong điều kiện bộ nhớ không bắt chờ, đúng với hệ thống của đồ án. Bảng này được dùng lại ở Chương~5 để giải thích số chu kỳ đo được.
 
-\begin{table}[htbp]
+\begin{table}[!htbp]
   \centering
   \caption{Số chu kỳ thực thi của các nhóm lệnh trên CV32E40P (bộ nhớ không bắt chờ)}
   \label{tab:latency}
-  \begin{tabular}{|>{\raggedright\arraybackslash}p{6.2cm}|c|>{\raggedright\arraybackslash}p{5.2cm}|}
+  \small
+  \begin{tabular}{|>{\raggedright\arraybackslash}p{5.6cm}|c|>{\raggedright\arraybackslash}p{6.0cm}|}
     \hline
     \textbf{Nhóm lệnh} & \textbf{Chu kỳ} & \textbf{Ghi chú} \\
     \hline
     Tính toán số nguyên (\texttt{add}, \texttt{xor}, \texttt{slli}\dots) & 1 & Có chuyển tiếp EX $\rightarrow$ ID \\
     \hline
-    Nhân \texttt{mul} & 1 & \\
-    \hline
     Nạp, lưu (\texttt{lw}, \texttt{sw}) & 1 & Thêm 1 chu kỳ nếu lệnh sau dùng ngay dữ liệu nạp \\
     \hline
-    Nhảy (\texttt{jal}, \texttt{jalr}) & 2 & Nhảy tại tầng ID \\
+    Nhảy (\texttt{jal}, \texttt{jalr}) & 2 & Địa chỉ đích tính ở tầng ID \\
     \hline
     Rẽ nhánh không nhảy & 1 & \\
     \hline
-    Rẽ nhánh có nhảy & 3 & Quyết định tại tầng EX, xóa IF và ID; thêm 1 chu kỳ nếu đích là lệnh 32 bit có địa chỉ không chia hết cho 4 \\
+    Rẽ nhánh có nhảy & 3 & Quyết định ở tầng EX, xóa lệnh ở IF và ID; thêm 1 chu kỳ nếu đích là lệnh 32 bit có địa chỉ không chia hết cho 4 \\
     \hline
-    Đọc CSR \texttt{mcycle}, \texttt{minstret} & 4 & Lõi xóa đường ống để giá trị đếm chính xác \\
+    Đọc CSR \texttt{mcycle} & 4 & Lõi xóa đường ống trước khi đọc \\
     \hline
   \end{tabular}
 \end{table}
-% Nguồn: manual v1.8.3, Table "Instruction latencies" (notes/reading/cv32e40p.md).
-% Nhảy/rẽ nhánh +1 chu kỳ nếu đích là lệnh 32 bit nằm lệch 2 byte (manual, chú thích (*) bảng latency; RTL: cv32e40p_aligner.sv, trạng thái BRANCH_MISALIGNED).
 
-% ---------------------------------------------------------------------
+\subsection{Bộ giải mã, tập thanh ghi và khối điều khiển}
+\label{subsec:cv32-id}
+
+Tầng ID chứa ba khối liên quan trực tiếp tới việc bổ sung lệnh mới. Hiểu rõ ba khối này là điều kiện để biết cần sửa ở đâu khi thêm lệnh vào lõi.
+
+\textbf{Bộ giải mã} là mạch tổ hợp nhận lệnh 32 bit và sinh ra các tín hiệu điều khiển cho tầng EX. Khối này chọn nhóm lệnh theo mã lệnh (opcode), sau đó dùng các trường \texttt{funct3}, \texttt{funct7} để xác định phép toán cụ thể. Lệnh không khớp mẫu nào bị báo là lệnh không hợp lệ và lõi sẽ nhảy vào hàm xử lý ngoại lệ. Muốn lõi chấp nhận một lệnh mới, trước hết phải thêm mẫu của lệnh đó vào bộ giải mã.
+
+\textbf{Tập thanh ghi} gồm 32 thanh ghi 32 bit, trong đó \texttt{x0} luôn bằng 0. Khối này có ba cổng đọc và hai cổng ghi, mỗi cổng truy cập được một thanh ghi trong một chu kỳ. Hai cổng ghi là cần thiết vì kết quả tính toán được ghi ở tầng EX, còn dữ liệu nạp được ghi ở tầng WB. Với lệnh cần đọc và ghi đồng thời mười thanh ghi như lệnh Ascon-p, số cổng này không đủ, nên tập thanh ghi phải được bổ sung đường đọc ghi riêng.
+
+\textbf{Khối điều khiển} là máy trạng thái quyết định khi nào đường ống chạy tiếp, dừng lại hoặc bị xóa. Khối này so sánh số hiệu thanh ghi nguồn của lệnh ở tầng ID với thanh ghi đích của các lệnh phía trước để chọn nguồn chuyển tiếp hoặc chèn chu kỳ chờ. Cơ chế này chỉ nhận biết được các thanh ghi được ghi rõ trong các trường \texttt{rs1}, \texttt{rs2}, \texttt{rd} của lệnh. Đây chính là nguyên nhân của các xung đột dữ liệu được phân tích ở Mục~\ref{sec:ise-hazard}.
+
 \subsection{Bộ đếm hiệu năng}
 \label{subsec:cv32-csr}
 
-% Đ1: mcycle
-Lõi cung cấp các thanh ghi CSR đếm hiệu năng theo đặc tả RISC-V, trong đó \texttt{mcycle} đếm số chu kỳ xung nhịp và \texttt{minstret} đếm số lệnh đã hoàn thành \cite{riscv_spec}. Sau reset, các bộ đếm của CV32E40P ở trạng thái tạm dừng; chương trình phải ghi 0 vào thanh ghi \texttt{mcountinhibit} để bật bộ đếm \cite{cv32e40p_um}. Mỗi lần đọc \texttt{mcycle} tốn 4 chu kỳ, vì lõi xóa đường ống trước khi đọc. Đồ án dùng \texttt{mcycle} để đo thời gian thực thi; cách trừ chi phí đo được trình bày ở Mục~\ref{sec:exp-env}.
+Lõi cung cấp các thanh ghi điều khiển và trạng thái (Control and Status Register -- CSR) đếm hiệu năng theo đặc tả RISC-V, trong đó \texttt{mcycle} đếm số chu kỳ xung nhịp đã trôi qua \cite{riscv_spec}. Sau reset, bộ đếm của CV32E40P ở trạng thái tạm dừng, nên chương trình phải ghi 0 vào thanh ghi \texttt{mcountinhibit} để bật bộ đếm \cite{cv32e40p_um}. Mỗi lần đọc \texttt{mcycle} tốn 4 chu kỳ, vì lõi xóa đường ống trước khi đọc để giá trị đọc được là chính xác. Đồ án dùng bộ đếm này để đo thời gian thực thi; cách trừ chi phí đo được trình bày ở Mục~\ref{sec:exp-env}.
 
-% =====================================================================
 \section{Giao thức bus OBI}
 \label{sec:obi}
 
-% Đ1: OBI
-CV32E40P giao tiếp với bộ nhớ qua hai bus độc lập theo giao thức OBI (Open Bus Interface): bus lệnh chỉ đọc và bus dữ liệu đọc ghi \cite{cv32e40p_um}. Mỗi giao dịch gồm hai pha. Ở pha địa chỉ, lõi đặt tín hiệu yêu cầu \texttt{req} cùng địa chỉ, và bộ nhớ trả tín hiệu chấp nhận \texttt{gnt}. Ở pha đáp ứng, bộ nhớ báo dữ liệu hợp lệ bằng tín hiệu \texttt{rvalid} kèm dữ liệu đọc \texttt{rdata}.
+CV32E40P giao tiếp với bộ nhớ qua hai bus độc lập theo giao thức OBI (Open Bus Interface): bus lệnh chỉ đọc và bus dữ liệu đọc ghi \cite{cv32e40p_um}. So với AXI, OBI đơn giản hơn nhiều: mỗi giao dịch chỉ gồm pha địa chỉ và pha đáp ứng, không có cơ chế truyền theo cụm. Vì hệ thống của đồ án chỉ gồm lõi, một bộ nhớ và vài thanh ghi, đồ án nối trực tiếp bộ nhớ vào bus OBI của lõi thay vì chuyển đổi sang AXI, nhờ đó không cần thêm khối chuyển đổi giao thức và không phát sinh chu kỳ chờ. Các tín hiệu chính của bus dữ liệu được liệt kê trong Bảng~\ref{tab:obi}.
 
-% Đ2: tín hiệu bus dữ liệu
-Bus dữ liệu có thêm tín hiệu \texttt{we} chọn đọc hay ghi, \texttt{be} chọn các byte cần ghi trong một từ 32 bit, và \texttt{wdata} chứa dữ liệu ghi. Giao thức cho phép bộ nhớ bắt lõi chờ bằng cách trì hoãn \texttt{gnt} hoặc \texttt{rvalid}. Trong hệ thống của đồ án, bộ nhớ luôn chấp nhận yêu cầu ngay và trả dữ liệu sau đúng một chu kỳ, nên mỗi lần truy cập bộ nhớ không phát sinh chu kỳ chờ.
+\begin{table}[!htbp]
+  \centering
+  \caption{Các tín hiệu chính của bus dữ liệu OBI}
+  \label{tab:obi}
+  \small
+  \begin{tabular}{|l|c|c|>{\raggedright\arraybackslash}p{7.6cm}|}
+    \hline
+    \textbf{Tín hiệu} & \textbf{Độ rộng} & \textbf{Hướng} & \textbf{Mô tả} \\
+    \hline
+    \texttt{req} & 1 & Lõi $\rightarrow$ bộ nhớ & Lõi yêu cầu một giao dịch \\
+    \hline
+    \texttt{gnt} & 1 & Bộ nhớ $\rightarrow$ lõi & Bộ nhớ chấp nhận yêu cầu, kết thúc pha địa chỉ \\
+    \hline
+    \texttt{addr} & 32 & Lõi $\rightarrow$ bộ nhớ & Địa chỉ truy cập \\
+    \hline
+    \texttt{we} & 1 & Lõi $\rightarrow$ bộ nhớ & 1 là ghi, 0 là đọc \\
+    \hline
+    \texttt{be} & 4 & Lõi $\rightarrow$ bộ nhớ & Chọn các byte được ghi trong từ 32 bit \\
+    \hline
+    \texttt{wdata} & 32 & Lõi $\rightarrow$ bộ nhớ & Dữ liệu ghi \\
+    \hline
+    \texttt{rvalid} & 1 & Bộ nhớ $\rightarrow$ lõi & Pha đáp ứng: dữ liệu đọc đã hợp lệ \\
+    \hline
+    \texttt{rdata} & 32 & Bộ nhớ $\rightarrow$ lõi & Dữ liệu đọc \\
+    \hline
+  \end{tabular}
+\end{table}
 
-% =====================================================================
+Giao thức cho phép bộ nhớ bắt lõi chờ bằng cách trì hoãn \texttt{gnt} hoặc \texttt{rvalid}. Trong hệ thống của đồ án, bộ nhớ luôn chấp nhận yêu cầu ngay và trả dữ liệu sau đúng một chu kỳ. Nhờ vậy, số chu kỳ đo được chỉ phụ thuộc vào lõi và chương trình, và kết quả trên kit có thể so khớp từng chu kỳ với kết quả mô phỏng.
+
+\section{Công nghệ FPGA và kit PYNQ-Z2}
+\label{sec:fpga}
+
+Mảng cổng lập trình được dạng trường (Field-Programmable Gate Array -- FPGA) là vi mạch có thể cấu hình lại để thực hiện một mạch số bất kỳ. So với chế tạo ASIC, FPGA cho phép nạp lại thiết kế nhiều lần trong vài phút, phù hợp với việc thử nghiệm và sửa đổi lõi xử lý trong phạm vi một đồ án. Thiết kế RTL được ánh xạ lên các tài nguyên chính của FPGA:
+\begin{itemize}
+  \item Bảng tra cứu (Look-Up Table -- LUT): hiện thực các hàm logic tổ hợp. Số LUT là thước đo chi phí logic chính trong đồ án.
+  \item Flip-flop (FF): lưu trữ một bit trạng thái, cập nhật theo xung nhịp.
+  \item Khối nhớ BRAM (Block RAM): bộ nhớ dung lượng lớn nằm sẵn trên chip, dùng làm bộ nhớ chương trình và dữ liệu cho lõi.
+  \item Khối DSP: thực hiện phép nhân, được lõi dùng cho bộ nhân số nguyên.
+\end{itemize}
+
+Đồ án sử dụng kit PYNQ-Z2 của hãng TUL (Hình~\ref{fig:pynq}), gắn vi mạch Zynq-7000 XC7Z020 trong gói \texttt{clg400}, tốc độ \texttt{-1} \cite{pynqz2_rm}. Vi mạch này gồm hai phần: hệ thống xử lý (Processing System -- PS) với hai lõi ARM Cortex-A9, và phần logic lập trình được (Programmable Logic -- PL) với 53~200 LUT, 106~400 FF, 140 khối BRAM 36~Kb và 220 khối DSP\footnote{Tài liệu DS190 của AMD: \url{https://docs.amd.com/v/u/en-US/ds190-Zynq-7000-Overview}}. Đồ án chỉ dùng phần PL; toàn bộ hệ thống RISC-V nằm trên đó và không cần lõi ARM hay hệ điều hành. Các thành phần của kit được sử dụng gồm nguồn xung nhịp 125~MHz nối vào chân H16 của phần PL, nút bấm BTN0 làm tín hiệu reset, bốn đèn LED hiển thị trạng thái, và cổng micro-USB dùng để cấp nguồn, nạp cấu hình và giao tiếp JTAG.
+
+\begin{figure}[!htbp]
+  \centering
+  \hinhcho{pynq-z2.jpg}{0.6\textwidth}{Ảnh chụp kit PYNQ-Z2 thật, ghi chú cổng micro-USB (PROG/UART), nút BTN0, 4 LED}
+  \caption{Kit PYNQ-Z2 sử dụng trong đồ án}
+  \label{fig:pynq}
+\end{figure}
+
+\section{Bộ công cụ biên dịch GCC cho RISC-V}
+\label{sec:toolchain}
+
+Phần mềm của đồ án được biên dịch bằng bộ công cụ GNU dựng sẵn cho RISC-V, bản phân phối xPack \texttt{riscv-none-elf-gcc} phiên bản 15.2.0. Bộ công cụ được dùng nguyên bản, không sửa đổi. Đồ án chọn cách giữ nguyên trình biên dịch và gọi lệnh mới qua hợp ngữ nhúng, vì việc sửa trình biên dịch để tự sinh lệnh mới đòi hỏi khối lượng công việc lớn và nằm ngoài phạm vi đề tài. Quá trình tạo chương trình gồm các bước:
+\begin{itemize}
+  \item \texttt{gcc}: dịch mã C thành hợp ngữ. Tùy chọn \texttt{-march=rv32imc\_zicsr} chọn tập lệnh RV32IMC kèm Zicsr, đúng với cấu hình của lõi, và \texttt{-O2} là mức tối ưu dùng cho mọi phép đo. Hai tùy chọn \texttt{-nostdlib} và \texttt{-ffreestanding} bỏ thư viện C chuẩn, vì chương trình chạy trực tiếp trên phần cứng.
+  \item \texttt{as}: dịch hợp ngữ thành mã máy. Trình hợp dịch chưa biết lệnh mới của đồ án, nên lệnh này được mã hóa bằng chỉ thị \texttt{.insn}: người viết khai báo định dạng lệnh và giá trị từng trường, trình hợp dịch ghép thành mã máy 32 bit.
+  \item \texttt{ld}: liên kết các tệp đối tượng và đặt mã, dữ liệu vào đúng địa chỉ bộ nhớ.
+  \item \texttt{objcopy} và \texttt{objdump}: \texttt{objcopy} chuyển tệp ELF thành tệp nội dung bộ nhớ dạng văn bản để nạp vào BRAM; \texttt{objdump} dịch ngược mã máy, được dùng để kiểm tra lệnh mới đã được mã hóa đúng và để đếm số lệnh trong các vòng lặp.
+\end{itemize}
+
+Chương trình không chạy trên hệ điều hành nên cần thêm hai tệp hỗ trợ tự viết. Tệp khởi động \texttt{crt0.S} nằm ở địa chỉ 0, nơi lõi bắt đầu chạy sau reset; tệp này đặt con trỏ ngăn xếp ở cuối bộ nhớ, xóa vùng biến toàn cục chưa khởi tạo rồi gọi hàm \texttt{main}. Kịch bản liên kết \texttt{link.ld} khai báo một vùng nhớ 32~KB bắt đầu từ địa chỉ 0 và xếp lần lượt mã, hằng số và dữ liệu vào vùng nhớ đó.
+
 \section{Môi trường phát triển Vivado}
 \label{sec:vivado}
 
-% ---------------------------------------------------------------------
-\subsection{Luồng thiết kế}
-\label{subsec:vivado-flow}
+Phần cứng được phát triển trên Vivado 2026.1 của AMD (Hình~\ref{fig:vivado}), bộ công cụ chính thức cho vi mạch Zynq-7000. Luồng thiết kế gồm bốn bước: mô phỏng để kiểm tra chức năng, tổng hợp (synthesis) để chuyển RTL thành mạng LUT, FF, BRAM và DSP, triển khai (implementation) để đặt các phần tử lên chip và đi dây, và cuối cùng tạo tệp cấu hình (bitstream) để nạp xuống kit. Trong đồ án, Vivado được khai thác ở các công cụ sau:
+\begin{itemize}
+  \item Trình mô phỏng XSim: chạy toàn bộ RTL của hệ thống cùng chương trình đã biên dịch. Đồ án chạy XSim từ dòng lệnh bằng một tệp kịch bản, để mỗi lần thay đổi phần cứng hay phần mềm đều chạy lại được ngay bộ kiểm thử.
+  \item Lõi IP Clocking Wizard: tạo xung nhịp 25~MHz cho hệ thống từ nguồn 125~MHz của kit.
+  \item Lõi IP VIO (Virtual Input/Output) và Hardware Manager: VIO đọc giá trị các tín hiệu bên trong FPGA qua cáp JTAG, Hardware Manager hiển thị các giá trị đó trên máy tính. Đồ án chọn VIO thay cho cổng UART hay phía ARM vì không cần viết thêm phần mềm giao tiếp, và kết quả đọc được lấy thẳng từ phần cứng. VIO là công cụ đo, không thuộc thiết kế được đánh giá, nên tài nguyên của nó được thống kê riêng.
+  \item Luồng Tcl không dùng project: một tệp kịch bản Tcl đọc mã nguồn, tổng hợp, triển khai, xuất báo cáo và tạo bitstream cho từng cấu hình. Cách này đảm bảo mọi cấu hình được xây dựng cùng điều kiện và kết quả có thể tạo lại từ mã nguồn.
+\end{itemize}
 
-% Đ1: các bước
-Phần cứng được phát triển trên Vivado phiên bản 2026.1 của AMD, theo bốn bước. Mô phỏng bằng trình mô phỏng XSim kiểm tra chức năng của RTL trước khi đưa lên phần cứng. Tổng hợp (synthesis) chuyển RTL thành mạng các phần tử LUT, FF, BRAM và DSP. Triển khai (implementation) đặt các phần tử vào vị trí cụ thể trên vi mạch và đi dây nối giữa chúng. Cuối cùng, công cụ tạo tệp cấu hình (bitstream) để nạp xuống kit qua JTAG.
+\begin{figure}[!htbp]
+  \centering
+  \hinhcho{vivado-gui.png}{0.85\textwidth}{Chụp màn hình Vivado mở project datn\_soc (cây nguồn + cửa sổ Project Summary)}
+  \caption{Giao diện môi trường phát triển Vivado}
+  \label{fig:vivado}
+\end{figure}
 
-% Đ2: IP dùng
-Đồ án sử dụng hai lõi IP có sẵn của Vivado. Lõi Clocking Wizard tạo xung nhịp 25~MHz cho hệ thống từ nguồn 125~MHz của kit \cite{pg065}. Lõi VIO (Virtual Input/Output) đọc giá trị các tín hiệu bên trong FPGA qua JTAG và hiển thị trong công cụ Hardware Manager \cite{pg159}. VIO là công cụ đo, không thuộc thiết kế được đánh giá, nên tài nguyên của nó được thống kê riêng.
-
-% ---------------------------------------------------------------------
-\subsection{Chỉ số tài nguyên và định thời}
-\label{subsec:vivado-metrics}
-
-% Đ1: tài nguyên
-Sau bước triển khai, báo cáo sử dụng tài nguyên cho biết số LUT, FF, BRAM và DSP của toàn thiết kế. Báo cáo phân cấp cho biết số tài nguyên của từng khối con, ví dụ riêng lõi CV32E40P. Đồ án dùng số liệu sau triển khai, vì số liệu sau tổng hợp chưa gồm các lõi IP được tổng hợp riêng và mạch gỡ lỗi được chèn vào ở bước triển khai.
-
-% Đ2: định thời
-Báo cáo định thời kiểm tra mọi đường tín hiệu giữa hai phần tử nhớ có kịp ổn định trong một chu kỳ xung nhịp hay không. Độ dư thời gian thiết lập xấu nhất (Worst Negative Slack -- WNS) là khoảng thời gian còn thừa trên đường chậm nhất; WNS không âm nghĩa là thiết kế đạt tần số yêu cầu. Độ dư thời gian giữ xấu nhất (Worst Hold Slack -- WHS) kiểm tra điều kiện ngược lại, tín hiệu không được thay đổi quá sớm. Từ chu kỳ xung nhịp $T$ và WNS, tần số tối đa ước lượng là
+Sau bước triển khai, đồ án dùng hai loại báo cáo để đánh giá thiết kế. Báo cáo sử dụng tài nguyên cho biết số LUT, FF, BRAM và DSP; dạng phân cấp của báo cáo cho biết riêng phần của lõi CV32E40P, nhờ đó mức tăng tài nguyên được tính đúng trên lõi mà không lẫn với VIO. Báo cáo định thời kiểm tra mọi đường tín hiệu giữa hai phần tử nhớ có kịp ổn định trong một chu kỳ hay không. Độ dư thời gian thiết lập xấu nhất (Worst Negative Slack -- WNS) là khoảng thời gian còn thừa trên đường chậm nhất; WNS không âm nghĩa là thiết kế đạt tần số yêu cầu. Từ chu kỳ xung nhịp $T$ và WNS, tần số tối đa ước lượng là
 \begin{equation}
   \label{eq:fmax}
-  f_{\max} \approx \frac{1}{T - \mathrm{WNS}} .
+  f_{\max} \approx \frac{1}{T - \mathrm{WNS}} ,
 \end{equation}
-Với xung nhịp 25~MHz, $T = 40$~ns.
+với $T = 40$~ns ở xung nhịp 25~MHz.
 
-% =====================================================================
-\section*{Kết chương}
-\addcontentsline{toc}{section}{Kết chương}
-
-Chương này đã giới thiệu các công nghệ của đồ án. Phần mềm được biên dịch bằng bộ công cụ GNU không sửa đổi, chạy trực tiếp trên phần cứng nhờ tệp khởi động và kịch bản liên kết tự viết. Phần cứng được mô tả bằng SystemVerilog và hiện thực trên phần PL của vi mạch XC7Z020 trong kit PYNQ-Z2. Lõi CV32E40P có đường ống bốn tầng, tập thanh ghi hai cổng ghi và giao tiếp bộ nhớ qua giao thức OBI. Vivado cung cấp luồng mô phỏng, tổng hợp, triển khai và các báo cáo tài nguyên, định thời dùng để đánh giá. Chương~4 trình bày thiết kế hệ thống và lệnh mở rộng Ascon-p dựa trên các công nghệ này.
+\bigskip
+Như vậy, chương này đã giới thiệu các công nghệ được sử dụng trong đồ án. Lõi CV32E40P có đường ống bốn tầng, tập thanh ghi ba cổng đọc và hai cổng ghi, giao tiếp với bộ nhớ qua giao thức OBI đơn giản. Phần cứng được mô tả bằng SystemVerilog và chạy trên phần PL của kit PYNQ-Z2, phần mềm được biên dịch bằng GCC nguyên bản với lệnh mới mã hóa qua chỉ thị \texttt{.insn}, còn Vivado cung cấp luồng mô phỏng, triển khai và đo đạc. Dựa trên các công nghệ này, Chương~4 sẽ trình bày thiết kế hệ thống và lệnh mở rộng.
 
 \end{document}

@@ -1,0 +1,27 @@
+\documentclass[../DoAn.tex]{subfiles}
+\begin{document}
+
+\begin{center}
+    \Large{\textbf{ABSTRACT}}\\
+\end{center}
+\vspace{1cm}
+
+\begin{hyphenrules}{english} % ngắt dòng theo luật tiếng Anh, tránh chữ tràn lề
+
+The rapid growth of the Internet of Things (IoT) has created a strong demand for data protection on embedded systems with limited hardware resources and energy budgets. To meet this demand, the National Institute of Standards and Technology (NIST) published Special Publication (SP) 800-232, which standardizes the Ascon family of lightweight cryptographic algorithms; within this family, Ascon-AEAD128 provides authenticated encryption for transmitted data. Most of the execution time of the algorithm is spent in the Ascon-p permutation, which operates on 64-bit words and is therefore best suited to processors with wide registers. On small embedded RISC-V processors, however, each operation of the permutation must be split into several separate instructions, and the algorithm state must be repeatedly loaded from and stored to memory, which considerably increases the instruction count and the processing time. Existing acceleration approaches, such as software optimization or bus-attached coprocessors, are limited either by the native instruction set or by the cost of data transfer, while the representative instruction set extension proposed by Steinegger and Primas was evaluated only for an earlier version of Ascon on an ASIC target.
+
+This thesis addresses the problem with a hardware/software co-design approach, in which the instruction set of the CV32E40P RISC-V core is extended with a dedicated instruction for the Ascon-p permutation. Because the new instruction operates directly on the algorithm state kept in the register file of the core, it avoids the data transfer overhead of a coprocessor, and the Ascon-AEAD128 software is rewritten to make effective use of it. The solution is developed in two steps: the design of Steinegger and Primas is first reproduced for the SP 800-232 standard, and then improved so that each instruction executes several permutation rounds and the core itself resolves data hazards during execution.
+
+The hardware is implemented in SystemVerilog as new modules that compute the permutation rounds, together with direct modifications to the RTL source code of the CV32E40P core. The complete system is deployed and tested on a PYNQ-Z2 FPGA board based on the Zynq-7000 SoC, where the extended CV32E40P core runs at 25~MHz and accesses block RAM (BRAM) through the Open Bus Interface (OBI) protocol, while the results are read back to the host computer through a Virtual Input/Output (VIO) core over JTAG. Testing covers functional verification against the standard test vectors and the reference implementation, verification of the data hazard handling mechanism, and measurement of execution cycles and hardware resource usage.
+
+The experimental results show that the design works correctly on real hardware and achieves a large speedup. The pure software implementation on the baseline core requires about 116.8 clock cycles to encrypt one byte of data. The reproduced design of Steinegger and Primas reduces this figure to about 2.23 cycles per byte, which is comparable to the 2.2 cycles per byte reported by the original authors and about 52.5 times faster than pure software. The improved design further reduces it to about 1.97 cycles per byte, which is about 59.3 times faster than pure software and about 10\% lower than the published result. To achieve this improvement, the core requires about 29.1\% more LUTs than the baseline core, while the numbers of DSP blocks and BRAMs remain unchanged and the system still meets the timing constraints at the design frequency. These results indicate that RISC-V instruction set extension is a feasible approach to accelerating lightweight cryptography on resource-constrained embedded systems.
+\end{hyphenrules}
+
+\begin{flushright}
+Student\\
+\begin{tabular}{@{}c@{}}
+\textit{Lê Hữu Hiếu}
+\end{tabular}
+\end{flushright}
+
+\end{document}

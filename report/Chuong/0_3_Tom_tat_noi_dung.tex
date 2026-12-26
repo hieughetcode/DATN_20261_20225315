@@ -5,23 +5,23 @@
     \Large{\textbf{TÓM TẮT NỘI DUNG ĐỒ ÁN}}\\
 \end{center}
 \vspace{1cm}
-% NHÁP mentor 12/12/2026 (cập nhật kết quả MVP). Template: 200–350 từ (mỗi tiếng = 1 từ),
-% đoạn văn liền, KHÔNG gạch đầu dòng: (i) vấn đề + hướng hiện có + hạn chế, (ii) hướng chọn + lý do,
-% (iii) tổng quan giải pháp, (iv) đóng góp + kết quả. Số liệu khớp Chương 5. Viết lại lần cuối khi xong quyển.
 
-% (i) Vấn đề, các hướng hiện có, hạn chế
-Các thiết bị Internet vạn vật như đồng hồ thông minh hay cảm biến sức khỏe liên tục gửi dữ liệu cá nhân qua mạng, nên dữ liệu cần được giữ bí mật và phát hiện được khi bị sửa đổi. Năm 2025, NIST chuẩn hóa họ thuật toán Ascon trong tài liệu SP 800-232 làm chuẩn mật mã hạng nhẹ. Tuy nhiên, hoán vị Ascon-p làm việc trên các từ 64 bit, nên trên bộ xử lý 32 bit mỗi phép toán phải tách thành nhiều lệnh. Hiện có ba hướng tăng tốc: tối ưu phần mềm, bộ đồng xử lý gắn trên bus và mở rộng tập lệnh. Tối ưu phần mềm bị giới hạn bởi tập lệnh sẵn có, còn bộ đồng xử lý tốn diện tích và chi phí truyền dữ liệu. Các công trình mở rộng tập lệnh cho Ascon chủ yếu dành cho phiên bản 1.2 và được đánh giá trên ASIC.
+Sự phát triển nhanh chóng của Internet vạn vật (Internet of Things -- IoT) đặt ra yêu cầu bảo vệ dữ liệu trên các hệ thống nhúng vốn bị giới hạn về tài nguyên phần cứng và năng lượng. Đáp ứng nhu cầu đó, Viện Tiêu chuẩn và Công nghệ Quốc gia Hoa Kỳ (NIST) đã chuẩn hóa họ thuật toán mật mã hạng nhẹ Ascon, trong đó thuật toán mã hóa xác thực Ascon-AEAD128 được dùng để bảo vệ dữ liệu truyền đi. Thành phần chiếm phần lớn thời gian thực thi của thuật toán là hoán vị Ascon-p, vốn được thiết kế cho các bộ xử lý có thanh ghi rộng. Tuy nhiên, trên các bộ xử lý RISC-V nhúng cỡ nhỏ, mỗi phép toán của hoán vị phải tách thành nhiều lệnh riêng biệt, đồng thời trạng thái của thuật toán phải liên tục nạp và lưu giữa thanh ghi và bộ nhớ, làm gia tăng đáng kể số lệnh và thời gian xử lý. Các hướng tăng tốc hiện có như tối ưu phần mềm hay gắn bộ đồng xử lý trên bus đều vướng giới hạn của tập lệnh sẵn có hoặc chi phí truyền dữ liệu, còn công trình mở rộng tập lệnh tiêu biểu của Steinegger và Primas mới được đánh giá cho phiên bản Ascon cũ trên ASIC.
 
-% (ii) Hướng tiếp cận + lý do; (iii) tổng quan giải pháp
-Đồ án chọn hướng mở rộng tập lệnh RISC-V, vì lệnh mới dùng trực tiếp tập thanh ghi của lõi và không truyền dữ liệu qua bus. Đồ án bổ sung vào lõi CV32E40P lệnh \texttt{asconp}, thực hiện một vòng hoán vị Ascon-p trên trạng thái 320 bit nằm cố định trong mười thanh ghi. Lệnh được tích hợp bằng cách sửa bộ giải mã, tầng giải mã và tập thanh ghi của lõi. Hệ thống được triển khai trên kit FPGA PYNQ-Z2. Phần mềm Ascon-AEAD128 dùng lệnh mới, với các vòng lặp xử lý khối viết bằng hợp ngữ để giữ trạng thái trong thanh ghi và tránh xung đột dữ liệu.
+% (ii) Hướng tiếp cận và giải pháp
+Đồ án giải quyết bài toán theo phương pháp đồng thiết kế phần cứng – phần mềm (Hardware/Software Co-design), trong đó tập lệnh của lõi RISC-V CV32E40P được mở rộng thêm một lệnh chuyên dụng cho hoán vị Ascon-p. Nhờ làm việc trực tiếp trên trạng thái của thuật toán đặt sẵn trong tập thanh ghi của lõi, lệnh mới không mất chi phí trao đổi dữ liệu như bộ đồng xử lý, còn phần mềm Ascon-AEAD128 được viết lại để khai thác lệnh này một cách hiệu quả. Giải pháp được xây dựng qua hai bước: trước hết tái hiện thiết kế của Steinegger và Primas cho chuẩn SP 800-232, sau đó cải tiến để mỗi lệnh thực hiện được nhiều vòng hoán vị hơn và lõi tự đảm bảo tính đúng đắn khi thực thi.
+
+% (iii) Triển khai và đánh giá
+Phần cứng được hiện thực bằng SystemVerilog dưới dạng các mô-đun tính vòng hoán vị mới, kết hợp với các sửa đổi trực tiếp trên mã nguồn RTL của lõi CV32E40P. Toàn bộ hệ thống được đưa lên kit FPGA PYNQ-Z2 (chip Zynq-7000) để chạy thử; lõi CV32E40P mở rộng hoạt động ở 25~MHz và trao đổi dữ liệu với bộ nhớ khối (BRAM) qua giao thức bus OBI (Open Bus Interface), còn kết quả thực thi được đọc về máy tính bằng khối VIO (Virtual Input/Output) qua cổng JTAG. Quá trình kiểm thử gồm kiểm tra tính đúng đắn với bộ vectơ chuẩn và bản cài đặt tham chiếu của thuật toán, xác minh cơ chế xử lý xung đột dữ liệu, đồng thời đo số chu kỳ thực thi và lượng tài nguyên phần cứng sử dụng.
 
 % (iv) Kết quả và đóng góp
-Trên kit, cả phiên bản C đối chứng và phiên bản dùng lệnh mới đều đúng với toàn bộ 1~089 vectơ kiểm thử chuẩn. Với thông điệp 1~536 byte, phiên bản dùng lệnh mới mã hóa trong 3~418 chu kỳ, tức 2,23 chu kỳ mỗi byte, nhanh hơn phiên bản C 52,72 lần ở cùng mức tối ưu. Lệnh mới làm tăng 704 LUT và 11 FF, tương đương 16,6\% LUT của lõi gốc, và không làm giảm tần số tối đa. Hiệu năng với thông điệp dài tương đương công trình của Steinegger và Primas, nhưng áp dụng cho chuẩn SP 800-232 trên FPGA.
+Kết quả thực nghiệm cho thấy thiết kế hoạt động đúng chức năng trên phần cứng thực tế và mang lại hiệu quả tăng tốc lớn. Cài đặt phần mềm thuần trên lõi gốc cần khoảng 116,8 chu kỳ xung nhịp để mã hóa mỗi byte dữ liệu. Thiết kế tái hiện theo Steinegger và Primas giảm con số này xuống khoảng 2,23 chu kỳ mỗi byte, tương đương mức 2,2 mà nhóm tác giả công bố và nhanh hơn phần mềm thuần khoảng 52,5 lần. Thiết kế cải tiến tiếp tục giảm xuống khoảng 1,97 chu kỳ mỗi byte, tức nhanh hơn phần mềm thuần khoảng 59,3 lần và thấp hơn kết quả công bố khoảng 10\%. Để đạt được mức cải tiến này, lõi cần thêm khoảng 29,1\% số LUT so với lõi gốc, trong khi số khối DSP và BRAM không đổi và hệ thống vẫn đáp ứng ràng buộc định thời ở tần số thiết kế. Những kết quả trên cho thấy mở rộng tập lệnh RISC-V là một hướng đi khả thi để tăng tốc mật mã hạng nhẹ trên các hệ thống nhúng tài nguyên hạn chế.
+% Nguồn: measurements.md ★ BẢNG CHỐT. Phần mềm thuần 179 438 / 1 536 = 116,8 c/B; tái hiện 3 418 / 1 536 = 2,23, ×52,50; cải tiến 3 025 / 1 536 = 1,97, ×59,32; bài (1) 2,2 c/B @1536 B → (2,2 − 1,97) / 2,2 ≈ 10,5%; LUT +1 253 (29,1%).
 
 \begin{flushright}
 Sinh viên thực hiện\\
 \begin{tabular}{@{}c@{}}
-\textit{(Ký và ghi rõ họ tên)}
+\textit{Lê Hữu Hiếu}
 \end{tabular}
 \end{flushright}
 

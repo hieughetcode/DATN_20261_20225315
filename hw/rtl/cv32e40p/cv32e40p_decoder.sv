@@ -162,6 +162,7 @@ module cv32e40p_decoder
 
   // Ascon-p (PA1, bài 1): lệnh asconp = opcode 0x0B, funct3 = 3
   output logic          ascon_en_o,       // lệnh asconp
+  output logic          ascon_en_dec_o,   // như trên nhưng không bị deassert_we_i chặn (E1: dùng để xét xung đột)
   output logic  [2:0]   ascon_rounds_o,   // instr[30:28]: số vòng - 1
   output logic  [7:0]   ascon_rc_o        // Hằng số vòng
 );
@@ -1633,7 +1634,8 @@ module cv32e40p_decoder
             alu_operator_o      = ALU_NE;
           end
         // Thêm lệnh ascon (PA1)
-        end else if (instr_rdata_i[14:12] == 3'b011) begin
+        // E2: phần cứng chỉ có ASCON_ROUNDS vòng, lệnh đòi nhiều hơn là không hợp lệ
+        end else if (instr_rdata_i[14:12] == 3'b011 && 32'(instr_rdata_i[30:28]) < ascon_pkg::ASCON_ROUNDS) begin
           ascon_en = 1'b1;
         end else begin
           illegal_insn_o = 1'b1;
@@ -3022,6 +3024,7 @@ module cv32e40p_decoder
 
   // Thêm lệnh Ascon (PA1)
   assign ascon_en_o     = (deassert_we_i) ? 1'b0 : ascon_en;
+  assign ascon_en_dec_o = ascon_en;
   assign ascon_rounds_o = instr_rdata_i[30:28];
   assign ascon_rc_o     = instr_rdata_i[27:20];
 

@@ -1,12 +1,11 @@
-// Kiểm tra Ascon-AEAD128 với TOÀN BỘ KAT chính thức (1089 vector) – chạy trên PC, không chạy trên RISC-V.
-// Nguồn KAT: ascon-c, crypto_aead/asconaead128/LWC_AEAD_KAT_128_128.txt (đã tải về ref/kat/).
-//
+// Kiểm tra Ascon-AEAD128 với TOÀN BỘ KAT chính thức (1089 vector) – chạy trên PC
+// Nguồn KAT: https://github.com/ascon/ascon-c/blob/main/crypto_aead/asconaead128/LWC_AEAD_KAT_128_128.txt
 // Với mỗi vector kiểm tra 3 điều:
 //   (1) Mã hoá:  encrypt(PT) == CT ‖ tag
 //   (2) Giải mã: decrypt(CT, tag) trả 0 và ra đúng PT
 //   (3) Từ chối: lật 1 bit (lần lượt ở tag, ở CT nếu có, ở AD nếu có) -> decrypt phải trả -1 và xoá P về 0
 //
-// Build + chạy (MinGW, từ thư mục gốc repo):
+// Chạy test:
 //   gcc -O2 -std=c99 -o sw/build/kat_check.exe sw/baseline/ascon_round.c sw/baseline/ascon_aead.c sw/tests/kat_check_pc.c
 //   sw/build/kat_check.exe ref/kat/LWC_AEAD_KAT_128_128.txt
 // Mong đợi: "Ma hoa 1089/1089 | Giai ma 1089/1089 | Tu choi 1089/1089" và mã thoát 0
@@ -91,11 +90,11 @@ int main(int argc, char **argv)
             count++;
             int ok_enc, ok_dec, ok_rej;
 
-            // (1) Mã hoá
+            // (1) Encrypt
             ascon_aead128_encrypt(out, out + ptlen, pt, ptlen, ad, adlen, nonce, key);
             ok_enc = (ctlen == ptlen + 16 && memcmp(out, ct, ctlen) == 0);
 
-            // (2) Giải mã CT chuẩn
+            // (2) Decrypt chuẩn
             memset(back, 0xAA, sizeof back);
             ok_dec = (ascon_aead128_decrypt(back, ct, ptlen, ct + ptlen, ad, adlen, nonce, key) == 0 &&
                       memcmp(back, pt, ptlen) == 0);
@@ -120,7 +119,7 @@ int main(int argc, char **argv)
             enc_pass += ok_enc;
             dec_pass += ok_dec;
             rej_pass += ok_rej;
-            if (!(ok_enc && ok_dec && ok_rej) && ++fails <= 5) // in tối đa 5 lỗi đầu
+            if (!(ok_enc && ok_dec && ok_rej) && ++fails <= 5)
                 printf("FAIL Count = %d (PT %u byte, AD %u byte): ma hoa %s, giai ma %s, tu choi %s\n",
                        count, (unsigned)ptlen, (unsigned)adlen,
                        ok_enc ? "ok" : "SAI", ok_dec ? "ok" : "SAI", ok_rej ? "ok" : "SAI");

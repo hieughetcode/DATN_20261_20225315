@@ -1,7 +1,7 @@
 `timescale 1ns / 1ps
 
 // Testbench chạy sw/tests/bench_aead.c (PA0 hoặc PA1): in mỗi lần result_o đổi giá trị,
-// dừng khi gặp mã kết thúc 0x600D600D (mọi kiểm tra đúng) hoặc 0xBAD0nnnn (nnnn kiểm tra sai), tối đa 20 000 000 chu kỳ.
+// dừng khi gặp mã kết thúc 0x600D600D (mọi kiểm tra đúng) hoặc 0xBAD0nnnn (nnnn kiểm tra sai), tối đa 100 000 000 chu kỳ.
 module tb_bench_aead;
 
     logic        clk_i;
@@ -38,7 +38,7 @@ module tb_bench_aead;
 
         fork
             wait (result_o == 32'h600D600D || result_o[31:20] == 12'hBAD);
-            repeat (20000000) @(posedge clk_i);
+            repeat (100000000) @(posedge clk_i);   // PA0 1089 KAT ≈ 40 triệu chu kỳ
         join_any
 
         if (result_o == 32'h600D600D)

@@ -21,7 +21,7 @@
 1. RISC-V mô-đun: RV32I + M (nhân/chia) + C (lệnh nén 16 bit) + Zicsr (CSR, có `mcycle`). Không có lệnh xoay (chỉ có trong Zbb/Zbkb).
 2. 6 định dạng lệnh R/I/S/B/U/J; opcode luôn ở [6:0]; I-type: imm[11:0] ở [31:20]. Vùng custom-0..3 dành cho lệnh riêng → custom-0 = `0001011` = 0x0B.
 3. Phân loại ISE: tích hợp trong (trong đường ống) / ngoài (qua giao diện đồng xử lý); có trạng thái / không trạng thái. Lệnh `asconp` = tích hợp trong + có trạng thái.
-4. 3 mức dùng lệnh tùy biến: (1) inline asm + `.insn` – không sửa compiler; (2) intrinsic – sửa compiler; (3) compiler tự nhận diện (ARVIS). Đồ án dùng mức 1 vì lệnh có toán hạng NGẦM (10 thanh ghi cố định) – compiler không mô tả được.
+4. 3 mức dùng lệnh tùy biến: (1) inline asm + `.insn` – không sửa compiler; (2) intrinsic – sửa compiler; (3) compiler tự nhận diện (ARVIS). Đồ án dùng mức 1 vì lệnh chỉ xuất hiện ở vài chỗ; mức 2 phải sửa compiler để giữ 10 thanh ghi cố định và tránh xung đột (compiler mô tả được toán hạng ngầm, chỉ tốn công); mức 3 chỉ hợp với mẫu tính toán nhỏ.
 5. Ascon: state 320 bit = 5 từ 64 bit; rate 128 (S0‖S1), capacity 192. 1 vòng = pC (XOR hằng số vào S2) → pS (64 S-box 5 bit, bitsliced) → pL (mỗi từ XOR 2 bản xoay phải). p12 bắt đầu 0xf0, p8 bắt đầu 0xb4, cùng kết thúc 0x4b.
 6. AEAD128: Init (IV‖K‖N → p12 → XOR K cuối) → AD (XOR + p8 mỗi khối, lật bit tách miền) → P (XOR, lấy C, p8; khối cuối không p8) → Final (XOR K → p12 → T = 128 bit cuối ⊕ K). Giải mã: P = rate ⊕ C, rồi rate = C.
 7. Nhu cầu tăng tốc: 10 phép xoay/vòng × 6 lệnh = 60 lệnh chỉ cho xoay; số vòng tăng tuyến tính (1536 B → 792 vòng).
@@ -35,7 +35,7 @@
 | Bit tách miền để làm gì?                | Đánh dấu ranh giới AD / bản rõ, để không thể tráo AD thành P (và ngược lại) mà thẻ vẫn đúng.                                                                                                  |
 | Cheng chê bài (1) thế nào?              | Lệnh trọn vòng dùng 10 thanh ghi cố định → tích hợp chặt, "giống bộ đồng xử lý hơn ISE truyền thống". Đáp: đổi lại tăng tốc ~50× (bài 3 dùng lệnh của Cheng chỉ 2,45×).                       |
 
-**Số cần thuộc:** state 320 = 5×64; rate 128 / capacity 192; IV 0x00001000808c0001; p12/p8; 10 xoay/vòng; 156 lệnh/vòng C (60 xoay); bài (1) ≈ 2 c/B, ~50×, +4,7 kGE ≈ 1/2 đồng xử lý; bài (3) 2,45×; bài (7) PicoRV32 126 017 → 3 515 chu kỳ.
+**Số cần thuộc:** state 320 = 5×64; rate 128 / capacity 192; IV 0x00001000808c0001; p12/p8; 10 xoay/vòng; 156 lệnh/vòng C (60 xoay); bài (1) ≈ 2 c/B, ~50×, +4,7 kGE ≈ 1/2 đồng xử lý; bài (3) 2,45×.
 
 ## Chương 3 – Công nghệ (report/Chuong/3_Cong_nghe.tex)
 

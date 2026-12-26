@@ -17,6 +17,10 @@ Lập 09/12/2026. Thứ tự ưu tiên: A4, A5 → A1 → A8 → A3, A2, A6.
 | A10 | sw/tests/long_ref_pc.c + LONG_CRC trong bench_aead.c (12/12)           | [ ]  | [ ]                | [ ]           |
 | A11 | `.balign 4` đầu 3 vòng asm trong ascon_aead_asm.c (12/12)              | [ ]  | [ ] (giải thích)   | [ ]           |
 | A12 | hw/scripts/build_bitstream.tcl, sim_bench.ps1; create_clock trong xdc  | [ ]  | [ ] (giải thích)   | [ ]           |
+| A13 | E2: hw/rtl/asconp/ascon_pkg.sv, ascon_rounds.sv; decoder (kiểm số vòng), id_stage (ascon_rounds_ex) (13/12) | [ ] | [ ] | [ ] |
+| A14 | E1: cv32e40p_controller.sv (khối dừng ID + jr_stall), id_stage (ascon_src_a/bc), decoder (ascon_en_dec_o) (13/12) | [ ] | [ ] | [ ] |
+| A15 | sw/asconp/ascon_aead_asm.c: ASCON_RPI, ASCON_HW_HZ; sw/tests/hazard_test.c (13/12) | [ ] | [ ] | [ ] |
+| A16 | sw/tests/perf_extra.c (p12/p8, 16 B, có AD); report_power trong build_bitstream.tcl (15/12) | [ ] | [ ] | [ ] |
 
 ## Kiến thức đi kèm và câu thầy có thể hỏi
 
@@ -87,3 +91,20 @@ Lập 09/12/2026. Thứ tự ưu tiên: A4, A5 → A1 → A8 → A3, A2, A6.
 - Non-project flow: create_ip → synth_ip → read_verilog → synth/opt/place/route → write_bitstream + .ltx (cho VIO).
 - create_clock 125 MHz ở cổng vào: lock_sync/locked_once chạy bằng clock này, ngoài clk_wiz → thiếu thì TIMING-17/27.
 - Hỏi: "Không có thư mục vivado/ thì dựng lại bitstream thế nào?"
+
+**A13 – E2: một lệnh nhiều vòng**
+- instr[30:28] = số vòng − 1 (3 bit → tối đa 8). N khối ascon_round nối tiếp; vòng k dùng hằng số rc − 15k (F0, E1, D2…); mạch chọn lấy kết quả sau đúng số vòng lệnh yêu cầu.
+- Lệnh đòi nhiều vòng hơn phần cứng có (N) → illegal instruction. p12 = 4 + 8 nên N = 8 cũng chỉ cần 2 lệnh.
+- Chu kỳ/khối = 17 + 8/N: tăng N chỉ giảm phần 8/N → lợi ích giảm dần, LUT tăng gần tuyến tính, N = 8 thành đường găng.
+- Hỏi: "Sao chọn N = 2/4 mà không 8?", "Hằng số vòng thứ hai lấy đâu ra?"
+
+**A14 – E1: lõi tự dừng khi xung đột**
+- asconp đọc 10 thanh ghi ở EX, ghi ở cuối EX, không có forwarding → 2 trường hợp ID phải chờ 1 chu kỳ: (1) lw ở EX ghi vào thanh ghi trạng thái, asconp ở ID; (2) asconp ở EX, lệnh ở ID đọc thanh ghi trạng thái.
+- Chỉ tính cổng mà lệnh thật sự dùng (rega/regb/regc_used) để không dừng thừa.
+- jalr đọc rs1 ngay ở ID → phải bật cả jr_stall (cấy lỗi bỏ dòng này → ca 11 của hazard_test sai).
+- ascon_en_dec_o: tín hiệu chưa bị deassert_we chặn, tránh vòng tổ hợp (stall → deassert_we → hết asconp → hết stall).
+- Hỏi: "Ví dụ một xung đột?", "Sao không forwarding?"
+
+**A16 – đo bổ sung**
+- p12 bằng lệnh: 12 chu kỳ (N = 1) so với 2 011 bằng C; AD 32 B tốn thêm ≈ 187 chu kỳ.
+- report_power vectorless: chỉ so tương đối giữa các cấu hình, không phải công suất thật.

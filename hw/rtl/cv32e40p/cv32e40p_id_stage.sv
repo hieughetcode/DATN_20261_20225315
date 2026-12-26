@@ -354,12 +354,17 @@ module cv32e40p_id_stage
   logic alu_en;
   // Ascon-p (PA1)
   logic             ascon_en_id;      // decoder: lệnh ở ID là asconp
+  logic             ascon_en_dec;     // E1: như trên, chưa bị deassert_we chặn
+  logic [2:0]       ascon_rounds_id;  // E2: số vòng - 1
   logic [7:0]       ascon_rc_id;      // decoder: hằng số vòng
   logic             ascon_en_ex;      // phiếu ID/EX: lệnh ở EX là asconp
+  logic [2:0]       ascon_rounds_ex;  // E2, phiếu ID/EX: số vòng - 1
   logic [7:0]       ascon_rc_ex;      // phiếu ID/EX: hằng số vòng
   logic [4:0][63:0] ascon_state_rf;   // state lấy từ tủ (register file)
   logic [4:0][63:0] ascon_state_new;  // state sau 1 vòng
   logic             ascon_we;         // nút "cất" state mới
+  logic             ascon_src_a;      // E1: lệnh ở ID đọc một thanh ghi state qua cổng A
+  logic             ascon_src_bc;     // E1: ... qua cổng B hoặc C
 
 
   alu_opcode_e alu_operator;
@@ -977,14 +982,22 @@ module cv32e40p_id_stage
       .ascon_we_i   (ascon_we)
   );
 
-  // Ascon-p (PA1): tính 1 vòng ở chu kỳ EX, cất lại Đúng 1 lần khi lệnh rời EX
-  ascon_round ascon_round_i (
+  // Ascon-p: tính 1..ASCON_ROUNDS vòng ở chu kỳ EX (E2), cất lại Đúng 1 lần khi lệnh rời EX
+  ascon_rounds #(
+      .N(ascon_pkg::ASCON_ROUNDS)
+  ) ascon_round_i (
       .s_i(ascon_state_rf),    // lấy state từ tủ
-      .c_i(ascon_rc_ex),       // hằng số vòng trên phiếu
+      .rc_i(ascon_rc_ex),      // hằng số của vòng đầu, trên phiếu
+      .rounds_i(ascon_rounds_ex),
       .s_o(ascon_state_new)    // state mới -> cửa cất của tủ
   );
 
   assign ascon_we = ascon_en_ex & ex_ready_i;   // lệnh ở EX là asconp VÀ đang rời EX
+
+  // E1: lệnh ở ID có đọc thanh ghi state không (chỉ tính cổng mà lệnh thật sự dùng)
+  assign ascon_src_a  = rega_used_dec & ascon_pkg::is_state_reg(regfile_addr_ra_id);
+  assign ascon_src_bc = (regb_used_dec & ascon_pkg::is_state_reg(regfile_addr_rb_id)) |
+                        (regc_used_dec & ascon_pkg::is_state_reg(regfile_addr_rc_id));
 
 
   ///////////////////////////////////////////////
@@ -1126,7 +1139,8 @@ module cv32e40p_id_stage
 
       // Ascon-p (PA1)
       .ascon_en_o    (ascon_en_id),
-      .ascon_rounds_o(),               // E2 mới dùng
+      .ascon_en_dec_o(ascon_en_dec),
+      .ascon_rounds_o(ascon_rounds_id),
       .ascon_rc_o    (ascon_rc_id)
 
   );
@@ -1306,6 +1320,12 @@ module cv32e40p_id_stage
       .ex_valid_i(ex_valid_i),
 
       .wb_ready_i(wb_ready_i),
+
+      // E1: xung đột dữ liệu với asconp
+      .ascon_in_id_i (ascon_en_dec),
+      .ascon_in_ex_i (ascon_en_ex),
+      .ascon_src_a_i (ascon_src_a),
+      .ascon_src_bc_i(ascon_src_bc),
 
       // Performance Counters
       .perf_pipeline_stall_o(perf_pipeline_stall)
@@ -1520,6 +1540,7 @@ module cv32e40p_id_stage
 
       //Ascon-p (PA1)
       ascon_en_ex            <= 1'b0;
+      ascon_rounds_ex        <= 3'h0;
       ascon_rc_ex            <= 8'h0;
 
     end else if (data_misaligned_i) begin
@@ -1631,6 +1652,7 @@ module cv32e40p_id_stage
         branch_in_ex_o <= ctrl_transfer_insn_in_id == BRANCH_COND;
         // Ascon-p (PA1)
         ascon_en_ex <= ascon_en_id;
+        ascon_rounds_ex <= ascon_rounds_id;
         ascon_rc_ex <= ascon_rc_id;
       end else if (ex_ready_i) begin
         // EX stage is ready but we don't have a new instruction for it,

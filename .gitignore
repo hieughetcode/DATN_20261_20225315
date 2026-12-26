@@ -19,3 +19,9 @@ sw/build/
 # Thư mục ra của hw/scripts (không commit)
 build_sim/
 build_hw/
+
+clockInfo.txt
+*.pdf
+
+report/DoAn_overleaf.zip
+report/SOICT_DATN_Research_VIE_Template/

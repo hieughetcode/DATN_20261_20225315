@@ -1,0 +1,117 @@
+\documentclass[../DoAn.tex]{subfiles}
+\begin{document}
+
+\lstdefinestyle{ma}{basicstyle=\ttfamily\scriptsize, frame=single, breaklines=true, columns=fullflexible, keepspaces=true, showstringspaces=false}
+\renewcommand{\lstlistingname}{Mã nguồn}
+
+Phụ lục này liệt kê phần hợp ngữ của phiên bản dùng lệnh mở rộng: các macro phát lệnh \texttt{asconp} và gắn trạng thái vào mười thanh ghi (Mã nguồn~\ref{lst:macro}), vòng lặp mã hóa (Mã nguồn~\ref{lst:enc}) và vòng lặp giải mã (Mã nguồn~\ref{lst:decr}). Tham số \texttt{ASCON\_RPI} là số vòng mỗi lệnh, \texttt{ASCON\_HW\_HZ} cho biết lõi có mạch phát hiện xung đột hay không: thiết kế tái hiện dùng giá trị 1 và 0 (giữ lệnh \texttt{nop}), thiết kế cải tiến dùng giá trị 2 và 1. Mã nguồn được rút gọn cho hai giá trị số vòng dùng trong hai thiết kế, các chú thích đã được lược bỏ.
+
+\begin{lstlisting}[style=ma, language=C, caption={Macro phát lệnh \texttt{asconp} và ánh xạ trạng thái}, label={lst:macro}]
+#ifndef ASCON_RPI
+#define ASCON_RPI 2
+#endif
+#ifndef ASCON_HW_HZ
+#define ASCON_HW_HZ 1
+#endif
+#if ASCON_HW_HZ
+#define HZ_NOP ""
+#else
+#define HZ_NOP "nop\n\t"
+#endif
+
+#define ASCONP(r, rc) ".insn i 0x0B, 3, x0, x0, ((" #r "-1)<<8)|" #rc "\n\t"
+#if ASCON_RPI == 1
+#define P4 ASCONP(1, 0x0F0) ASCONP(1, 0x0E1) ASCONP(1, 0x0D2) ASCONP(1, 0x0C3)
+#define P8 ASCONP(1, 0x0B4) ASCONP(1, 0x0A5) ASCONP(1, 0x096) ASCONP(1, 0x087) \
+    ASCONP(1, 0x078) ASCONP(1, 0x069) ASCONP(1, 0x05A) ASCONP(1, 0x04B)
+#elif ASCON_RPI == 2
+#define P4 ASCONP(2, 0x0F0) ASCONP(2, 0x0D2)
+#define P8 ASCONP(2, 0x0B4) ASCONP(2, 0x096) ASCONP(2, 0x078) ASCONP(2, 0x05A)
+#endif
+
+#define STATE_IN                                                                            \
+    register uint32_t a2 asm("a2") = (uint32_t)s[0], a3 asm("a3") = (uint32_t)(s[0] >> 32); \
+    register uint32_t a4 asm("a4") = (uint32_t)s[1], a5 asm("a5") = (uint32_t)(s[1] >> 32); \
+    register uint32_t a6 asm("a6") = (uint32_t)s[2], a7 asm("a7") = (uint32_t)(s[2] >> 32); \
+    register uint32_t t3 asm("t3") = (uint32_t)s[3], t4 asm("t4") = (uint32_t)(s[3] >> 32); \
+    register uint32_t t5 asm("t5") = (uint32_t)s[4], t6 asm("t6") = (uint32_t)(s[4] >> 32)
+#define STATE_OUT                     \
+    s[0] = ((uint64_t)a3 << 32) | a2; \
+    s[1] = ((uint64_t)a5 << 32) | a4; \
+    s[2] = ((uint64_t)a7 << 32) | a6; \
+    s[3] = ((uint64_t)t4 << 32) | t3; \
+    s[4] = ((uint64_t)t6 << 32) | t5
+#define STATE_OPS "+r"(a2), "+r"(a3), "+r"(a4), "+r"(a5), "+r"(a6), "+r"(a7), "+r"(t3), "+r"(t4), "+r"(t5), "+r"(t6)
+\end{lstlisting}
+
+\begin{lstlisting}[style=ma, language=C, caption={Vòng lặp mã hóa các khối 16 byte}, label={lst:enc}]
+static void encrypt_blocks(uint64_t s[5], uint8_t *c, const uint8_t *p, size_t nb)
+{
+    STATE_IN;
+    const uint8_t *end = p + 16 * nb;
+    uint32_t w0, w1, w2, w3;
+    asm volatile(
+        ".balign 4\n"
+        "1:\n\t"
+        "lw   %[w0], 0(%[p])\n\t"
+        "lw   %[w1], 4(%[p])\n\t"
+        "lw   %[w2], 8(%[p])\n\t"
+        "lw   %[w3], 12(%[p])\n\t"
+        "xor  a2, a2, %[w0]\n\t"
+        "xor  a3, a3, %[w1]\n\t"
+        "xor  a4, a4, %[w2]\n\t"
+        "xor  a5, a5, %[w3]\n\t"
+        "sw   a2, 0(%[c])\n\t"
+        "sw   a3, 4(%[c])\n\t"
+        "sw   a4, 8(%[c])\n\t"
+        "sw   a5, 12(%[c])\n\t"
+        "addi %[p], %[p], 16\n\t"
+        "addi %[c], %[c], 16\n\t"
+        P8
+        "bne  %[p], %[end], 1b\n\t"
+        HZ_NOP
+        : STATE_OPS, [p] "+r"(p), [c] "+r"(c), [w0] "=&r"(w0), [w1] "=&r"(w1), [w2] "=&r"(w2), [w3] "=&r"(w3)
+        : [end] "r"(end)
+        : "memory");
+    STATE_OUT;
+}
+\end{lstlisting}
+
+\begin{lstlisting}[style=ma, language=C, caption={Vòng lặp giải mã các khối 16 byte}, label={lst:decr}]
+static void decrypt_blocks(uint64_t s[5], uint8_t *p, const uint8_t *c, size_t nb)
+{
+    STATE_IN;
+    const uint8_t *end = c + 16 * nb;
+    uint32_t w0, w1, w2, w3, x;
+    asm volatile(
+        ".balign 4\n"
+        "1:\n\t"
+        "lw   %[w0], 0(%[c])\n\t"
+        "lw   %[w1], 4(%[c])\n\t"
+        "lw   %[w2], 8(%[c])\n\t"
+        "lw   %[w3], 12(%[c])\n\t"
+        "xor  %[x], a2, %[w0]\n\t"
+        "sw   %[x], 0(%[p])\n\t"
+        "mv   a2, %[w0]\n\t"
+        "xor  %[x], a3, %[w1]\n\t"
+        "sw   %[x], 4(%[p])\n\t"
+        "mv   a3, %[w1]\n\t"
+        "xor  %[x], a4, %[w2]\n\t"
+        "sw   %[x], 8(%[p])\n\t"
+        "mv   a4, %[w2]\n\t"
+        "xor  %[x], a5, %[w3]\n\t"
+        "sw   %[x], 12(%[p])\n\t"
+        "mv   a5, %[w3]\n\t"
+        "addi %[c], %[c], 16\n\t"
+        "addi %[p], %[p], 16\n\t"
+        P8
+        "bne  %[c], %[end], 1b\n\t"
+        HZ_NOP
+        : STATE_OPS, [p] "+r"(p), [c] "+r"(c), [w0] "=&r"(w0), [w1] "=&r"(w1), [w2] "=&r"(w2), [w3] "=&r"(w3), [x] "=&r"(x)
+        : [end] "r"(end)
+        : "memory");
+    STATE_OUT;
+}
+\end{lstlisting}
+
+\end{document}

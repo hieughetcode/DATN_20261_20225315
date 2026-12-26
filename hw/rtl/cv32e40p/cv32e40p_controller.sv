@@ -199,6 +199,12 @@ module cv32e40p_controller import cv32e40p_pkg::*;
 
   input  logic        wb_ready_i,                 // WB stage is ready
 
+  // Ascon-p (E1): data hazards with the 10 state registers x12-x17, x28-x31
+  input  logic        ascon_in_id_i,              // instruction in ID is asconp
+  input  logic        ascon_in_ex_i,              // instruction in EX is asconp
+  input  logic        ascon_src_a_i,              // instruction in ID reads a state register through port A
+  input  logic        ascon_src_bc_i,             // ... through port B or C
+
   // Performance Counters
   output logic        perf_pipeline_stall_o       // stall due to cv.elw extra cycles
 );
@@ -1361,6 +1367,19 @@ endgenerate
       load_stall_o    = 1'b1;
     end
 
+    // Ascon-p (E1): asconp reads the 10 state registers in EX, straight from the register file,
+    // and writes them at the end of EX. There is no forwarding, so ID waits one cycle when:
+    //  (1) load in EX -> asconp in ID, load destination is a state register;
+    //  (2) asconp in EX -> instruction in ID reads a state register.
+    if (ascon_pkg::ASCON_HAZARD && is_decoding_o &&
+         ( (ascon_in_id_i && data_req_ex_i && regfile_we_ex_i && ascon_pkg::is_state_reg(regfile_waddr_ex_i)) ||
+           (ascon_in_ex_i && (ascon_src_a_i || ascon_src_bc_i)) )
+       )
+    begin
+      deassert_we_o   = 1'b1;
+      load_stall_o    = 1'b1;
+    end
+
     // Stall because of jr path
     // - always stall if a result is to be forwarded to the PC
     // we don't care about in which state the ctrl_fsm is as we deassert_we
@@ -1369,6 +1388,7 @@ endgenerate
         (((regfile_we_wb_i == 1'b1) && (reg_d_wb_is_reg_a_i == 1'b1)) ||
          ((regfile_we_ex_i == 1'b1) && (reg_d_ex_is_reg_a_i == 1'b1)) ||
          ((regfile_alu_we_fw_i == 1'b1) && (reg_d_alu_is_reg_a_i == 1'b1)) ||
+         (ascon_pkg::ASCON_HAZARD && ascon_in_ex_i && ascon_src_a_i) ||   // E1: jalr reads rs1 in ID
          (FPU && (apu_read_dep_for_jalr_i == 1'b1))
         )
        )
